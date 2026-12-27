@@ -98,8 +98,11 @@ export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
   };
 
   const getEmbedCode = (rec: MotionExerciseRecord) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ferromotion.org';
-    return `<iframe\n  src="${origin}/?exercise=${encodeURIComponent(rec.exercise.id)}&embed=1"\n  title="${rec.exercise.name} — Ferro Motion 3D"\n  width="480"\n  height="480"\n  style="border:0;border-radius:12px;background:#090C12"\n  loading="lazy"\n></iframe>`;
+    const baseUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`.replace(/\/?$/, '/')
+        : 'https://ferromotion.org/';
+    return `<iframe\n  src="${baseUrl}?exercise=${encodeURIComponent(rec.exercise.id)}&embed=1"\n  title="${rec.exercise.name} — Ferro Motion 3D"\n  width="480"\n  height="480"\n  style="border:0;border-radius:12px;background:#090C12"\n  loading="lazy"\n></iframe>`;
   };
 
   const getCorrectionPayload = (rec: MotionExerciseRecord) =>
