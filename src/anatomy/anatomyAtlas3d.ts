@@ -478,7 +478,10 @@ export function loadAnatomyAtlasCache(): Promise<AnatomyAtlasCache> {
   if (atlasLoadPromise) return atlasLoadPromise;
 
   atlasLoadPromise = (async () => {
-    const baseUrl = import.meta.env.BASE_URL || './';
+    const baseUrl =
+      (typeof import.meta !== 'undefined' &&
+        (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL) ||
+      './';
     const prefix = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     const res = await fetch(`${prefix}models/atlas-fast.bin`);
     if (!res.ok) {

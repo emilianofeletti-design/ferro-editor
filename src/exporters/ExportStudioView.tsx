@@ -14,7 +14,7 @@ import {
   Package,
   Square,
 } from 'lucide-react';
-import { computeRecordHash, isChangedSinceLastExport } from '../core/catalogStore';
+import { computeRecordHash, isChangedSinceLastExport, matchesSearchQuery } from '../core/catalogStore';
 import {
   APPROVAL_STATUS_META,
   DEFAULT_EXPORT_CONFIG,
@@ -133,17 +133,18 @@ export const ExportStudioView: React.FC<ExportStudioViewProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Sync active exercise selection and prune any deleted variant IDs
+  // Sync selection when active exercise changes, and prune deleted variant IDs without clobbering user batch selection
+  useEffect(() => {
+    setSelectedIds((prev) => (prev.length <= 1 ? [activeRecord.exercise.id] : prev));
+  }, [activeRecord.exercise.id]);
+
   useEffect(() => {
     const validIds = new Set(records.map((r) => r.exercise.id));
     setSelectedIds((prev) => {
       const cleaned = prev.filter((id) => validIds.has(id));
-      if (cleaned.length <= 1) {
-        return [activeRecord.exercise.id];
-      }
-      return cleaned;
+      return cleaned.length === prev.length ? prev : cleaned;
     });
-  }, [activeRecord.exercise.id, records]);
+  }, [records]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const changedSinceLastCount = useMemo(
@@ -152,15 +153,16 @@ export const ExportStudioView: React.FC<ExportStudioViewProps> = ({
   );
 
   const filteredBatchList = useMemo(() => {
-    const q = batchSearch.trim().toLowerCase();
-    return records.filter((r) => {
-      if (!q) return true;
-      return (
-        r.exercise.name.toLowerCase().includes(q) ||
-        r.exercise.primaryMuscle.toLowerCase().includes(q) ||
-        r.exercise.equipment.toLowerCase().includes(q)
-      );
-    });
+    return records.filter((r) =>
+      matchesSearchQuery(
+        batchSearch,
+        r.exercise.name,
+        r.exercise.id,
+        r.exercise.primaryMuscle,
+        r.exercise.equipment,
+        r.variantLabel
+      )
+    );
   }, [records, batchSearch]);
 
   const toggleSelect = (id: string) => {
@@ -169,12 +171,18 @@ export const ExportStudioView: React.FC<ExportStudioViewProps> = ({
 
   const selectChangedSinceLastExport = () => {
     const changed = records.filter((r) => isChangedSinceLastExport(r)).map((r) => r.exercise.id);
-    setSelectedIds(changed.length > 0 ? changed : [activeRecord.exercise.id]);
+    setSelectedIds(changed);
+    if (changed.length === 0) {
+      setStatusMessage("Tutti gli esercizi sono già aggiornati rispetto all'ultimo export.");
+    }
   };
 
   const selectModifiedOnly = () => {
     const mods = records.filter((r) => r.modified).map((r) => r.exercise.id);
-    setSelectedIds(mods.length > 0 ? mods : [activeRecord.exercise.id]);
+    setSelectedIds(mods);
+    if (mods.length === 0) {
+      setStatusMessage('Nessun esercizio presenta override biomeccanici personalizzati.');
+    }
   };
 
   const selectApprovedOnly = () => {

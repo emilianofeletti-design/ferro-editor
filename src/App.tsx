@@ -4,7 +4,9 @@ import {
   bumpVersionString,
   createVariantRecord,
   importWorkspaceBackupOrPatch,
+  loadAnatomyConfig,
   loadMotionCatalog,
+  saveAnatomyConfig,
   saveMotionCatalog,
 } from './core/catalogStore';
 import { getDefaultOverridesForExercise } from './core/defaultMultiPointCurves';
@@ -48,7 +50,7 @@ export default function App() {
     }
     return 'ex_panca_piana_bil';
   });
-  const [anatomy, setAnatomy] = useState<AnatomyConfig>({ ...DEFAULT_ANATOMY_CONFIG });
+  const [anatomy, setAnatomy] = useState<AnatomyConfig>(() => loadAnatomyConfig());
   const [timelineU, setTimelineU] = useState(0);
   const [playing, setPlaying] = useState(true);
 
@@ -61,6 +63,11 @@ export default function App() {
   useEffect(() => {
     saveMotionCatalog(records);
   }, [records]);
+
+  // Persist anatomy preferences (sex, height, ratios, display mode) cleanly in localStorage
+  useEffect(() => {
+    saveAnatomyConfig(anatomy);
+  }, [anatomy]);
 
   const activeRecord = useMemo(
     () => records.find((r) => r.exercise.id === activeId) ?? records[0],
@@ -105,6 +112,17 @@ export default function App() {
     setRecords((prev) => [variant, ...prev]);
     setActiveId(variant.exercise.id);
     setTimelineU(0);
+  };
+
+  const handleDeleteVariant = (id: string) => {
+    const target = records.find((r) => r.exercise.id === id);
+    if (!target || !target.parentExerciseId) return;
+    const fallbackId = target.parentExerciseId;
+    setRecords((prev) => prev.filter((r) => r.exercise.id !== id));
+    if (activeId === id) {
+      setActiveId(fallbackId);
+      setTimelineU(0);
+    }
   };
 
   const handleUpdateRecordQA = (
@@ -272,6 +290,7 @@ export default function App() {
             onResetOverrides={handleResetOverrides}
             onUpdateAnatomy={setAnatomy}
             onCreateVariant={handleCreateVariant}
+            onDeleteVariant={handleDeleteVariant}
             onTimelineChange={setTimelineU}
             onPlayingChange={setPlaying}
             onNavigateToQuality={() => setActiveTab('quality')}

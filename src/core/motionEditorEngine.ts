@@ -44,11 +44,12 @@ export function getTotalTempoDuration(tempo: TempoPhases): number {
  * 0 -> 0.5 is lowering/eccentric and 0.5 -> 1.0 is lifting/concentric.
  */
 export function evaluateTempoPhase(uRaw: number, tempo: TempoPhases): TempoSample {
-  const u = ((uRaw % 1) + 1) % 1;
-  const ecc = Math.max(0.15, tempo.eccentricSec);
-  const bot = Math.max(0, tempo.bottomPauseSec);
-  const con = Math.max(0.15, tempo.concentricSec);
-  const top = Math.max(0, tempo.topPauseSec);
+  const safeU = Number.isFinite(uRaw) ? uRaw : 0;
+  const u = ((safeU % 1) + 1) % 1;
+  const ecc = Math.max(0.15, Number.isFinite(tempo.eccentricSec) ? tempo.eccentricSec : 0.15);
+  const bot = Math.max(0, Number.isFinite(tempo.bottomPauseSec) ? tempo.bottomPauseSec : 0);
+  const con = Math.max(0.15, Number.isFinite(tempo.concentricSec) ? tempo.concentricSec : 0.15);
+  const top = Math.max(0, Number.isFinite(tempo.topPauseSec) ? tempo.topPauseSec : 0);
   const total = ecc + bot + con + top;
 
   const eccEnd = ecc / total;
@@ -310,7 +311,7 @@ function mapProgressWithRom(
   solverId?: string
 ): number {
   // Walking lunges use an asymmetric 2-stride loop (0..0.5 right stride, 0.5..1 left stride)
-  if (solverId === 'ex_affondi_camminati_man') {
+  if (solverId === 'ex_affondi_camminati_man' || solverId === 'ex_affondi_camminati_bil') {
     return solverP;
   }
   const excursion01 = solverP <= 0.5 ? solverP * 2 : (1 - solverP) * 2;
@@ -329,11 +330,14 @@ export function evaluateParameterCurve(
   fallbackValue: number,
   uRaw: number
 ): number {
-  if (!points || points.length === 0) return fallbackValue;
-  if (points.length === 1) return points[0].value;
+  const safeFallback = Number.isFinite(fallbackValue) ? fallbackValue : 0;
+  if (!points || points.length === 0) return safeFallback;
+  const validPoints = points.filter((pt) => Number.isFinite(pt.p) && Number.isFinite(pt.value));
+  if (validPoints.length === 0) return safeFallback;
+  if (validPoints.length === 1) return validPoints[0].value;
 
-  const u = clamp(uRaw, 0, 1);
-  const sorted = [...points].sort((a, b) => a.p - b.p);
+  const u = clamp(Number.isFinite(uRaw) ? uRaw : 0, 0, 1);
+  const sorted = [...validPoints].sort((a, b) => a.p - b.p);
 
   if (u <= sorted[0].p) return sorted[0].value;
   const last = sorted[sorted.length - 1];
@@ -391,6 +395,30 @@ function areCurvesEqual(
   return true;
 }
 
+function areKeyframesEqual(a: KeyframeAdjustment[], b: KeyframeAdjustment[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ka = a[i];
+    const kb = b[i];
+    if (
+      Math.abs(ka.p - kb.p) > 1e-3 ||
+      ka.label !== kb.label ||
+      Math.abs(ka.pelvisYOffset - kb.pelvisYOffset) > 1e-4 ||
+      Math.abs(ka.torsoLeanDeg - kb.torsoLeanDeg) > 1e-4 ||
+      Math.abs(ka.handOffsetX - kb.handOffsetX) > 1e-4 ||
+      Math.abs(ka.handOffsetY - kb.handOffsetY) > 1e-4 ||
+      Math.abs(ka.gripWidthDelta - kb.gripWidthDelta) > 1e-4 ||
+      Math.abs(ka.elbowFlareDeg - kb.elbowFlareDeg) > 1e-4 ||
+      Math.abs(ka.kneeFlexDelta - kb.kneeFlexDelta) > 1e-4 ||
+      Math.abs((ka.lumbarArchDelta ?? 0) - (kb.lumbarArchDelta ?? 0)) > 1e-4 ||
+      Math.abs((ka.sternumClosureDelta ?? 0) - (kb.sternumClosureDelta ?? 0)) > 1e-4
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function isOverrideModified(
   overrides: MotionOverrideSpec,
   baseline: MotionOverrideSpec = DEFAULT_MOTION_OVERRIDES
@@ -420,7 +448,7 @@ export function isOverrideModified(
     Math.abs(overrides.tempo.bottomPauseSec - d.tempo.bottomPauseSec) > 1e-4 ||
     Math.abs(overrides.tempo.concentricSec - d.tempo.concentricSec) > 1e-4 ||
     Math.abs(overrides.tempo.topPauseSec - d.tempo.topPauseSec) > 1e-4 ||
-    overrides.keyframes.length !== d.keyframes.length ||
+    !areKeyframesEqual(overrides.keyframes, d.keyframes) ||
     !areCurvesEqual(overrides.parameterCurves, d.parameterCurves)
   );
 }
@@ -428,19 +456,61 @@ export function isOverrideModified(
 const NON_INCLINE_BENCH_ARCHS = new Set([
   'ex_bulgarian_split_squat',
   'ex_bulgarian_split_squat_smith',
+  'ex_affondi_bulgari_bilanciere',
   'ex_step_up_man',
   'ex_step_up_bilanciere',
+  'ex_box_squat_bil',
+  'ex_dip_panca_tricipiti',
+  'ex_donkey_calf_raise',
+  'ex_calf_raise_seduto_manubri',
+  'ex_seated_calf_raise',
   'ex_rematore_manubrio_singolo',
   'ex_kickback_manubrio_panca',
   'ex_hip_thrust_bil',
   'ex_hip_thrust_macchina',
   'ex_hip_thrust_smith',
+  'ex_hip_thrust_monopodalico',
+  'ex_hip_thrust_manubrio',
+  'ex_crunch_inverso_panca',
+  'ex_crunch_declinata',
+  'ex_pushup_declinati',
+  'ex_pushup_inclinati_panca',
+  'ex_iperestensioni_inversa_panca',
   'ex_leg_press_45',
   'ex_leg_press_orizzontale',
+  'ex_leg_press_monopodalica',
+  'ex_leg_press_calf_raise',
   'ex_hack_squat',
   'ex_lying_leg_curl',
   'ex_seated_leg_curl',
+  'ex_leg_curl_seduto_unilaterale',
+  'ex_leg_curl_sdraiato_unilaterale',
   'ex_leg_extension',
+  'ex_leg_extension_unilaterale',
+  'ex_curl_concentrato_man',
+  'ex_curl_concentrato_cavo',
+  'ex_curl_panca_scott',
+  'ex_curl_panca_scott_cavo',
+  'ex_preacher_curl_man',
+  'ex_pulley_basso_bilaterale',
+  'ex_pulley_basso_singolo',
+  'ex_pulley_presa_larga',
+  'ex_pulley_presa_inversa_cavo',
+  'ex_pulley_cavo_corda_schiena',
+  'ex_lat_machine_larga',
+  'ex_lat_machine_neutra',
+  'ex_lat_machine_supina',
+  'ex_lat_machine_unilaterale',
+  'ex_lat_machine_presa_stretta_v',
+  'ex_lat_machine_presa_inversa_stretta',
+  'ex_face_pull_seduto_cavo',
+  'ex_chest_press_convergente',
+  'ex_chest_press_inclinata',
+  'ex_shoulder_press_macchina',
+  'ex_alzate_laterali_macchina',
+  'ex_pec_deck_fly',
+  'ex_reverse_pec_deck',
+  'ex_abductor_machine',
 ]);
 
 const SMITH_EQUIVALENT_MAP: Record<string, string> = {
@@ -672,6 +742,7 @@ export function solveMotionPose3D(
   const bench = basePose.apparatus.bench;
   const isAdjustableTorsoBench =
     Boolean(bench) &&
+    exercise.equipment !== 'Macchina Isotonica' &&
     !NON_INCLINE_BENCH_ARCHS.has(solverExercise.id) &&
     basePose.orientation !== 'prone' &&
     bench!.kind !== 'hip_thrust' &&

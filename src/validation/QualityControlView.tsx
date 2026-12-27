@@ -12,6 +12,7 @@ import {
   SkipForward,
   XCircle,
 } from 'lucide-react';
+import { matchesSearchQuery } from '../core/catalogStore';
 import { MotionViewport3D } from '../player/MotionViewport3D';
 import {
   APPROVAL_STATUS_META,
@@ -82,14 +83,15 @@ export const QualityControlView: React.FC<QualityControlViewProps> = ({
   }, [records]);
 
   const filteredRecords = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return records.filter((r) => {
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        r.exercise.name.toLowerCase().includes(q) ||
-        r.exercise.id.toLowerCase().includes(q) ||
-        r.exercise.primaryMuscle.toLowerCase().includes(q)
+      return matchesSearchQuery(
+        search,
+        r.exercise.name,
+        r.exercise.id,
+        r.exercise.primaryMuscle,
+        r.exercise.equipment,
+        r.variantLabel
       );
     });
   }, [records, statusFilter, search]);
@@ -291,40 +293,58 @@ export const QualityControlView: React.FC<QualityControlViewProps> = ({
             </div>
 
             <div className="overflow-y-auto divide-y divide-white/[0.05]">
-              {filteredRecords.map((rec) => {
-                const stMeta = APPROVAL_STATUS_META[rec.status];
-                const isSelected = rec.exercise.id === activeRecord.exercise.id;
-                return (
+              {filteredRecords.length === 0 ? (
+                <div className="p-6 text-center space-y-2.5">
+                  <p className="text-xs text-slate-400">
+                    Nessun esercizio trovato con i filtri QA correnti.
+                  </p>
                   <button
-                    key={rec.exercise.id}
                     type="button"
-                    onClick={() => onSelectRecord(rec.exercise.id)}
-                    className={`w-full px-4 py-3 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-                      isSelected ? 'bg-[#192338]' : 'hover:bg-white/[0.03]'
-                    }`}
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('all');
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium rounded-md bg-[#161E2E] border border-white/[0.1] text-amber-300 hover:border-amber-500/50 cursor-pointer"
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-100 truncate">
-                        {rec.exercise.name}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                        {rec.exercise.primaryMuscle} · {rec.exercise.equipment} ·{' '}
-                        <span className="font-mono-tabular">v{rec.version}</span>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className={`text-[11px] font-semibold ${stMeta.color}`}>
-                        {stMeta.label}
-                      </div>
-                      {rec.lastAudit && (
-                        <div className="text-[10px] font-mono-tabular text-slate-400 mt-0.5">
-                          {rec.lastAudit.errorCount} err · {rec.lastAudit.warningCount} avv
-                        </div>
-                      )}
-                    </div>
+                    Mostra tutti gli esercizi
                   </button>
-                );
-              })}
+                </div>
+              ) : (
+                filteredRecords.map((rec) => {
+                  const stMeta = APPROVAL_STATUS_META[rec.status];
+                  const isSelected = rec.exercise.id === activeRecord.exercise.id;
+                  return (
+                    <button
+                      key={rec.exercise.id}
+                      type="button"
+                      onClick={() => onSelectRecord(rec.exercise.id)}
+                      className={`w-full px-4 py-3 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                        isSelected ? 'bg-[#192338]' : 'hover:bg-white/[0.03]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-100 truncate">
+                          {rec.exercise.name}
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                          {rec.exercise.primaryMuscle} · {rec.exercise.equipment} ·{' '}
+                          <span className="font-mono-tabular">v{rec.version}</span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className={`text-[11px] font-semibold ${stMeta.color}`}>
+                          {stMeta.label}
+                        </div>
+                        {rec.lastAudit && (
+                          <div className="text-[10px] font-mono-tabular text-slate-400 mt-0.5">
+                            {rec.lastAudit.errorCount} err · {rec.lastAudit.warningCount} avv
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
 

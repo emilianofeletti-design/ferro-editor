@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { matchesSearchQuery } from '../core/catalogStore';
 import { EQUIPMENT_TYPES, MUSCLE_GROUPS } from '../exercises/exercises';
 import { exportMotionRecord, triggerBlobDownload } from '../exporters/universalExporter';
 import { MotionViewport3D } from '../player/MotionViewport3D';
@@ -62,18 +63,18 @@ export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
   }, [embedRecord, patchRecord]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return records.filter((r) => {
       if (muscleFilter !== 'all' && r.exercise.primaryMuscle !== muscleFilter) return false;
       if (equipmentFilter !== 'all' && r.exercise.equipment !== equipmentFilter) return false;
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       if (onlyVariantsOrModified && !r.modified && !r.parentExerciseId) return false;
-      if (!q) return true;
-      return (
-        r.exercise.name.toLowerCase().includes(q) ||
-        r.exercise.id.toLowerCase().includes(q) ||
-        r.exercise.primaryMuscle.toLowerCase().includes(q) ||
-        r.exercise.equipment.toLowerCase().includes(q)
+      return matchesSearchQuery(
+        search,
+        r.exercise.name,
+        r.exercise.id,
+        r.exercise.primaryMuscle,
+        r.exercise.equipment,
+        r.variantLabel
       );
     });
   }, [records, search, muscleFilter, equipmentFilter, statusFilter, onlyVariantsOrModified]);
@@ -102,7 +103,12 @@ export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
       typeof window !== 'undefined'
         ? `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`.replace(/\/?$/, '/')
         : 'https://ferromotion.org/';
-    return `<iframe\n  src="${baseUrl}?exercise=${encodeURIComponent(rec.exercise.id)}&embed=1"\n  title="${rec.exercise.name} — Ferro Motion 3D"\n  width="480"\n  height="480"\n  style="border:0;border-radius:12px;background:#090C12"\n  loading="lazy"\n></iframe>`;
+    const safeTitle = rec.exercise.name
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    return `<iframe\n  src="${baseUrl}?exercise=${encodeURIComponent(rec.exercise.id)}&embed=1"\n  title="${safeTitle} — Ferro Motion 3D"\n  width="480"\n  height="480"\n  style="border:0;border-radius:12px;background:#090C12"\n  loading="lazy"\n></iframe>`;
   };
 
   const getCorrectionPayload = (rec: MotionExerciseRecord) =>
@@ -319,6 +325,26 @@ export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
         </section>
 
         {/* Clean Catalog Grid (Zero pill sandwiches, crisp inline metadata) */}
+        {filtered.length === 0 ? (
+          <div className="p-8 rounded-xl bg-[#0E131D] border border-white/[0.08] text-center space-y-3">
+            <p className="text-sm text-slate-300">
+              Nessun esercizio corrisponde ai filtri selezionati.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setMuscleFilter('all');
+                setEquipmentFilter('all');
+                setStatusFilter('all');
+                setOnlyVariantsOrModified(false);
+              }}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#161E2E] border border-white/[0.12] text-amber-300 hover:border-amber-500/60 transition-colors cursor-pointer"
+            >
+              Azzera tutti i filtri
+            </button>
+          </div>
+        ) : (
         <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((rec) => {
             const isSelected = rec.exercise.id === activeRecord.exercise.id;
@@ -399,6 +425,7 @@ export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
             );
           })}
         </section>
+        )}
       </div>
 
       {/* Embed Code Modal */}

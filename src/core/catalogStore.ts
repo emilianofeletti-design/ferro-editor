@@ -1,7 +1,9 @@
 import { BUILT_IN_EXERCISES } from '../exercises/exercises';
 import type { EquipmentType, Exercise } from '../types/gym';
 import {
+  DEFAULT_ANATOMY_CONFIG,
   DEFAULT_MOTION_OVERRIDES,
+  type AnatomyConfig,
   type AnimatableParamKey,
   type ApprovalStatus,
   type ExerciseAuditReport,
@@ -12,6 +14,55 @@ import { getDefaultOverridesForExercise } from './defaultMultiPointCurves';
 import { isOverrideModified } from './motionEditorEngine';
 
 const STORAGE_KEY = 'ferro_motion_catalog_v1';
+const ANATOMY_STORAGE_KEY = 'ferro_motion_anatomy_v1';
+let variantIdCounter = 0;
+
+/**
+ * Accent-insensitive multi-token search matcher (e.g. "panca bil" matches "Panca Piana con Bilanciere").
+ */
+export function matchesSearchQuery(query: string, ...fields: Array<string | undefined>): boolean {
+  const normalizedQuery = query
+    .trim()
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!normalizedQuery) return true;
+  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = fields
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return tokens.every((tok) => haystack.includes(tok));
+}
+
+export function loadAnatomyConfig(): AnatomyConfig {
+  try {
+    const raw = localStorage.getItem(ANATOMY_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_ANATOMY_CONFIG };
+    const parsed = JSON.parse(raw) as Partial<AnatomyConfig>;
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_ANATOMY_CONFIG };
+    return {
+      ...DEFAULT_ANATOMY_CONFIG,
+      ...parsed,
+      transparentGroups: Array.isArray(parsed.transparentGroups)
+        ? parsed.transparentGroups.filter((g): g is string => typeof g === 'string')
+        : [],
+    };
+  } catch {
+    return { ...DEFAULT_ANATOMY_CONFIG };
+  }
+}
+
+export function saveAnatomyConfig(anatomy: AnatomyConfig): void {
+  try {
+    localStorage.setItem(ANATOMY_STORAGE_KEY, JSON.stringify(anatomy));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
 
 interface PersistedOverlay {
   customVariants: MotionExerciseRecord[];
@@ -53,7 +104,7 @@ const PRE_REVIEWED_IDS = new Set([
   'ex_front_squat_bil',
   'ex_bulgarian_split_squat',
   'ex_dip_parallele',
-  'ex_trazioni_sbarra_prona',
+  'ex_trazioni_prone',
   'ex_leg_extension',
   'ex_lying_leg_curl',
   'ex_face_pull_cavo',
@@ -270,7 +321,12 @@ export function createVariantRecord(
     note?: string;
   }
 ): MotionExerciseRecord {
-  const finalEquipment = options.equipment ?? parent.exercise.equipment;
+  const rawEquipment = options.equipment ?? parent.exercise.equipment;
+  const finalEquipment: EquipmentType =
+    options.overrides.executionMode !== 'bilateral' &&
+    (rawEquipment === 'Bilanciere' || rawEquipment === 'Multipower (Smith)')
+      ? 'Manubri'
+      : rawEquipment;
   const finalName = sanitizeVariantName(options.name, finalEquipment);
   const slug = finalName
     .toLowerCase()
@@ -278,7 +334,8 @@ export function createVariantRecord(
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
-  const uniqueSuffix = Date.now().toString(36).slice(-4);
+  variantIdCounter += 1;
+  const uniqueSuffix = `${Date.now().toString(36).slice(-4)}_${variantIdCounter.toString(36)}`;
   const newId = `var_${slug}_${uniqueSuffix}`;
 
   const newExercise: Exercise = {
@@ -375,10 +432,11 @@ export function importWorkspaceBackupOrPatch(
     const next = currentRecords.map((r) => {
       if (r.exercise.id !== targetId) return r;
       matched = true;
+      const baseline = getDefaultOverridesForExercise(r.exercise);
       return {
         ...r,
         overrides,
-        modified: isOverrideModified(overrides),
+        modified: isOverrideModified(overrides, baseline),
         status: 'draft' as ApprovalStatus,
         reviewerNote: note,
         updatedAtIso: new Date().toISOString(),
@@ -425,6 +483,7 @@ export function importWorkspaceBackupOrPatch(
       if (!p) return r;
       count += 1;
       const merged = cloneOverrides(p.overrides);
+      const baseline = getDefaultOverridesForExercise(r.exercise);
       return {
         ...r,
         exercise: {
@@ -437,7 +496,7 @@ export function importWorkspaceBackupOrPatch(
         reviewerNote: p.reviewerNote ?? r.reviewerNote,
         updatedAtIso: p.updatedAtIso || new Date().toISOString(),
         overrides: merged,
-        modified: isOverrideModified(merged),
+        modified: isOverrideModified(merged, baseline),
         lastExportedHash: p.lastExportedHash ?? r.lastExportedHash,
         lastExportedAtIso: p.lastExportedAtIso ?? r.lastExportedAtIso,
       };

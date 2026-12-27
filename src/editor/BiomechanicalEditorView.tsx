@@ -22,7 +22,7 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
-import { sanitizeVariantName } from '../core/catalogStore';
+import { matchesSearchQuery, sanitizeVariantName } from '../core/catalogStore';
 import { getDefaultOverridesForExercise } from '../core/defaultMultiPointCurves';
 import {
   evaluateTempoPhase,
@@ -72,6 +72,7 @@ interface BiomechanicalEditorViewProps {
     overrides: MotionOverrideSpec;
     note?: string;
   }) => void;
+  onDeleteVariant?: (id: string) => void;
   onTimelineChange: (u: number) => void;
   onPlayingChange: (playing: boolean) => void;
   onNavigateToQuality: () => void;
@@ -139,7 +140,10 @@ const SliderRow: React.FC<{
       max={max}
       step={step}
       value={value}
-      onChange={(e) => onChange(parseFloat(e.target.value))}
+      onChange={(e) => {
+        const parsed = parseFloat(e.target.value);
+        if (Number.isFinite(parsed)) onChange(parsed);
+      }}
       className="w-full fm-slider"
     />
   </div>
@@ -156,6 +160,7 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
   onResetOverrides,
   onUpdateAnatomy,
   onCreateVariant,
+  onDeleteVariant,
   onTimelineChange,
   onPlayingChange,
   onNavigateToQuality,
@@ -224,14 +229,17 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
   );
 
   const filteredQuickList = useMemo(() => {
-    const q = quickSearch.trim().toLowerCase();
-    if (!q) return allRecords.slice(0, 40);
+    if (!quickSearch.trim()) return allRecords.slice(0, 40);
     return allRecords
-      .filter(
-        (r) =>
-          r.exercise.name.toLowerCase().includes(q) ||
-          r.exercise.primaryMuscle.toLowerCase().includes(q) ||
-          r.exercise.equipment.toLowerCase().includes(q)
+      .filter((r) =>
+        matchesSearchQuery(
+          quickSearch,
+          r.exercise.name,
+          r.exercise.id,
+          r.exercise.primaryMuscle,
+          r.exercise.equipment,
+          r.variantLabel
+        )
       )
       .slice(0, 40);
   }, [allRecords, quickSearch]);
@@ -535,30 +543,36 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
                       )}
                     </div>
                     <div className="overflow-y-auto divide-y divide-white/[0.05]">
-                      {filteredQuickList.map((item) => (
-                        <button
-                          key={item.exercise.id}
-                          type="button"
-                          onClick={() => {
-                            onSelectRecord(item.exercise.id);
-                            setPickerOpen(false);
-                            setQuickSearch('');
-                          }}
-                          className={`w-full px-3 py-2 text-left hover:bg-white/[0.04] transition-colors cursor-pointer ${
-                            item.exercise.id === record.exercise.id ? 'bg-amber-500/10' : ''
-                          }`}
-                        >
-                          <div className="text-xs font-medium text-slate-100 truncate">
-                            {item.exercise.name}
-                          </div>
-                          <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                            {item.exercise.primaryMuscle} · {item.exercise.equipment} ·{' '}
-                            <span className={APPROVAL_STATUS_META[item.status].color}>
-                              {APPROVAL_STATUS_META[item.status].label}
-                            </span>
-                          </div>
-                        </button>
-                      ))}
+                      {filteredQuickList.length === 0 ? (
+                        <div className="px-3 py-5 text-center text-xs text-slate-500">
+                          Nessun esercizio trovato per &ldquo;{quickSearch}&rdquo;
+                        </div>
+                      ) : (
+                        filteredQuickList.map((item) => (
+                          <button
+                            key={item.exercise.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectRecord(item.exercise.id);
+                              setPickerOpen(false);
+                              setQuickSearch('');
+                            }}
+                            className={`w-full px-3 py-2 text-left hover:bg-white/[0.04] transition-colors cursor-pointer ${
+                              item.exercise.id === record.exercise.id ? 'bg-amber-500/10' : ''
+                            }`}
+                          >
+                            <div className="text-xs font-medium text-slate-100 truncate">
+                              {item.exercise.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                              {item.exercise.primaryMuscle} · {item.exercise.equipment} ·{' '}
+                              <span className={APPROVAL_STATUS_META[item.status].color}>
+                                {APPROVAL_STATUS_META[item.status].label}
+                              </span>
+                            </div>
+                          </button>
+                        ))
+                      )}
                     </div>
                   </div>
                 </>
@@ -1772,7 +1786,7 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
 
             {inspectorTab === 'variants' && (
               <div className="space-y-5">
-                <div>
+                <div className="space-y-2">
                   <h2 className="text-sm font-semibold text-slate-100">Generatore di varianti</h2>
                   <p className="text-xs text-slate-400 mt-1">
                     Genera una nuova variante da{' '}
@@ -1780,6 +1794,16 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
                     variante nasce in stato <span className="text-slate-200">Bozza</span> e richiede
                     verifica prima della pubblicazione.
                   </p>
+                  {record.parentExerciseId && onDeleteVariant && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteVariant(record.exercise.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded-md border border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Elimina questa variante personalizzata</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* One-click biomechanical variant presets */}

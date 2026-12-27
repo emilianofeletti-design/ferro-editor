@@ -25,8 +25,11 @@ export interface MultiPointSliderRowProps {
   forceExpandNonce?: number;
 }
 
+let curvePointSeq = 0;
+
 function snapValue(val: number, min: number, max: number, step: number): number {
-  const clamped = Math.max(min, Math.min(max, val));
+  const safeVal = Number.isFinite(val) ? val : min;
+  const clamped = Math.max(min, Math.min(max, safeVal));
   const decimals = step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1 ? 1 : 0;
   const snapped = Math.round(clamped / step) * step;
   return Number(Math.max(min, Math.min(max, snapped)).toFixed(decimals));
@@ -130,8 +133,9 @@ export const MultiPointSliderRow: React.FC<MultiPointSliderRowProps> = ({
       max,
       step
     );
+    curvePointSeq += 1;
     const newPt: CurvePoint = {
-      id: `pt_${Date.now().toString(36)}`,
+      id: `pt_${Date.now().toString(36)}_${curvePointSeq.toString(36)}`,
       p,
       value: sampled,
       label: defaultPointLabel(p),
@@ -316,7 +320,10 @@ export const MultiPointSliderRow: React.FC<MultiPointSliderRowProps> = ({
           max={max}
           step={step}
           value={value}
-          onChange={(e) => onChangeValue(parseFloat(e.target.value))}
+          onChange={(e) => {
+            const parsed = parseFloat(e.target.value);
+            if (Number.isFinite(parsed)) onChangeValue(parsed);
+          }}
           className="w-full fm-slider"
         />
       )}
@@ -608,6 +615,7 @@ export const MultiPointSliderRow: React.FC<MultiPointSliderRowProps> = ({
                     }}
                     onChange={(e) => {
                       const v = parseFloat(e.target.value);
+                      if (!Number.isFinite(v)) return;
                       updatePoint(pt.id, { value: v });
                       onSeekTimeline(pt.p);
                     }}

@@ -232,6 +232,24 @@ export const VARIANT_PRESETS: VariantPreset[] = [
   },
 ];
 
+const CURVE_PARAM_BOUNDS: Record<
+  keyof NonNullable<MotionOverrideSpec['parameterCurves']>,
+  [number, number]
+> = {
+  torsoLeanOffsetDeg: [-30, 30],
+  shoulderAngleOffsetDeg: [-30, 30],
+  elbowFlareOffsetDeg: [-30, 30],
+  hipHingeOffsetDeg: [-25, 25],
+  kneeDepthOffsetM: [-0.18, 0.18],
+  lumbarArchOffsetM: [-0.1, 0.1],
+  sternumClosureM: [-0.08, 0.16],
+  gripWidthDeltaM: [-0.2, 0.24],
+  handOffsetX: [-0.22, 0.22],
+  handOffsetY: [-0.22, 0.22],
+  footStanceDeltaM: [-0.14, 0.2],
+  footOffsetX: [-0.18, 0.18],
+};
+
 export function buildVariantOverrides(
   preset: VariantPreset,
   baseOverrides: MotionOverrideSpec = DEFAULT_MOTION_OVERRIDES
@@ -244,10 +262,34 @@ export function buildVariantOverrides(
       }
     }
   }
-  return preset.apply({
+
+  const next = preset.apply({
     ...baseOverrides,
     tempo: { ...baseOverrides.tempo },
     keyframes: baseOverrides.keyframes.map((k) => ({ ...k })),
     parameterCurves: clonedCurves,
   });
+
+  // Shift any inherited multi-point curve whose scalar parameter was modified by the preset,
+  // so presets like close_grip / wide_grip / dumbbells_swap are never silently shadowed.
+  if (next.parameterCurves) {
+    const updatedCurves = { ...next.parameterCurves };
+    for (const key of Object.keys(CURVE_PARAM_BOUNDS) as Array<keyof typeof CURVE_PARAM_BOUNDS>) {
+      const pts = updatedCurves[key];
+      if (!pts || pts.length === 0) continue;
+      const baseVal = baseOverrides[key] ?? 0;
+      const nextVal = next[key] ?? 0;
+      const delta = nextVal - baseVal;
+      if (Math.abs(delta) > 1e-4) {
+        const [minV, maxV] = CURVE_PARAM_BOUNDS[key];
+        updatedCurves[key] = pts.map((pt) => ({
+          ...pt,
+          value: Number(Math.max(minV, Math.min(maxV, pt.value + delta)).toFixed(3)),
+        }));
+      }
+    }
+    next.parameterCurves = updatedCurves;
+  }
+
+  return next;
 }
