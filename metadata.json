@@ -1,0 +1,6 @@
+{
+  "name": "Ferro Motion",
+  "description": "Generatore open source di esercizi e animazioni 3D biomeccaniche con editor visuale, timeline, audit automatico, controllo qualità ed esportazione universale MP4/GLB/JSON.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
