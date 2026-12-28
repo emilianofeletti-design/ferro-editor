@@ -16,6 +16,7 @@ export interface GymEngineExerciseSpec {
   focus: string;
   sourcePoseId: string;
   patch?: Exercise['defaultOverridePatch'];
+  embedAvailable?: boolean;
 }
 
 /**
@@ -446,7 +447,8 @@ export const GYM_ENGINE_EXERCISE_SPECS: GymEngineExerciseSpec[] = [
     "equipment": null,
     "machineType": null,
     "focus": "Neutro",
-    "sourcePoseId": "ex_bicycle_crunch_corpo"
+    "sourcePoseId": "ex_bicycle_crunch_corpo",
+    "embedAvailable": false
   },
   {
     "id": "42",
@@ -457,7 +459,8 @@ export const GYM_ENGINE_EXERCISE_SPECS: GymEngineExerciseSpec[] = [
     "equipment": null,
     "machineType": null,
     "focus": "Neutro",
-    "sourcePoseId": "ex_mountain_climber_corpo"
+    "sourcePoseId": "ex_mountain_climber_corpo",
+    "embedAvailable": false
   },
   {
     "id": "43",
@@ -2737,6 +2740,7 @@ export function buildGymEngineCatalog(archetypes: Exercise[]): Exercise[] {
       secondaryMuscles: Array.from(secSet),
       equipment,
       resistanceProfile,
+      embedAvailable: spec.embedAvailable ?? true,
       ...(spec.patch ? { defaultOverridePatch: spec.patch } : {}),
     };
   });

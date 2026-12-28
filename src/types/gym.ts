@@ -70,6 +70,7 @@ export interface Exercise {
     footOffsetX?: number;
     romScale?: number;
   };
+  embedAvailable?: boolean;
   isCustom?: boolean;
   ownerId?: string;
 }

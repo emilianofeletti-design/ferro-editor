@@ -37,20 +37,23 @@ const NAV_ITEMS: { id: StudioTab; label: string }[] = [
 ];
 
 export default function App() {
-  const isEmbedMode =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('embed') === '1';
-  const [records, setRecords] = useState<MotionExerciseRecord[]>(() => loadMotionCatalog());
+  const urlParams = useMemo(
+    () => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null),
+    []
+  );
+  const isEmbedMode = urlParams?.get('embed') === '1';
+  const embedControlsMinimal = urlParams?.get('controls') === 'minimal';
+  const embedRequestedId = urlParams?.get('exercise')?.trim() || '';
+  const embedSourceLocal = urlParams?.get('source') === 'local';
+
+  const [records, setRecords] = useState<MotionExerciseRecord[]>(() =>
+    loadMotionCatalog({ ignoreLocalOverlay: isEmbedMode && !embedSourceLocal })
+  );
   const [activeTab, setActiveTab] = useState<StudioTab>('editor');
-  const [activeId, setActiveId] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const qId = params.get('exercise');
-      if (qId) return qId;
-    }
-    return '1';
-  });
-  const [anatomy, setAnatomy] = useState<AnatomyConfig>(() => loadAnatomyConfig());
+  const [activeId, setActiveId] = useState<string>(() => embedRequestedId || '1');
+  const [anatomy, setAnatomy] = useState<AnatomyConfig>(() =>
+    isEmbedMode ? { ...DEFAULT_ANATOMY_CONFIG } : loadAnatomyConfig()
+  );
   const [timelineU, setTimelineU] = useState(0);
   const [playing, setPlaying] = useState(true);
 
@@ -59,15 +62,48 @@ export default function App() {
     preloadAnatomyAtlas();
   }, []);
 
-  // Persist edits, variants, QA statuses, and audits cleanly in localStorage
+  // Persist edits, variants, QA statuses, and audits cleanly in localStorage (studio mode only)
   useEffect(() => {
+    if (isEmbedMode) return;
     saveMotionCatalog(records);
-  }, [records]);
+  }, [records, isEmbedMode]);
 
-  // Persist anatomy preferences (sex, height, ratios, display mode) cleanly in localStorage
+  // Persist anatomy preferences cleanly in localStorage (studio mode only)
   useEffect(() => {
+    if (isEmbedMode) return;
     saveAnatomyConfig(anatomy);
-  }, [anatomy]);
+  }, [anatomy, isEmbedMode]);
+
+  const embedRecord = useMemo(() => {
+    if (!isEmbedMode || !embedRequestedId) return null;
+    const found = records.find((r) => r.exercise.id === embedRequestedId) ?? null;
+    if (!found || found.exercise.embedAvailable === false) return null;
+    return found;
+  }, [isEmbedMode, embedRequestedId, records]);
+
+  // Notify parent GymEngine host iframe about embed readiness or missing/unavailable exercise
+  useEffect(() => {
+    if (!isEmbedMode || typeof window === 'undefined' || window.parent === window) return;
+    if (!embedRecord) {
+      window.parent.postMessage(
+        {
+          type: 'ferro:not_found',
+          exerciseId: embedRequestedId,
+        },
+        '*'
+      );
+      return;
+    }
+    window.parent.postMessage(
+      {
+        type: 'ferro:ready',
+        exerciseId: embedRecord.exercise.id,
+        status: embedRecord.status,
+        version: embedRecord.version,
+      },
+      '*'
+    );
+  }, [isEmbedMode, embedRecord, embedRequestedId]);
 
   const activeRecord = useMemo(
     () => records.find((r) => r.exercise.id === activeId) ?? records[0],
@@ -200,12 +236,35 @@ export default function App() {
     };
   };
 
-  if (isEmbedMode && activeRecord) {
+  if (isEmbedMode) {
+    if (!embedRecord) {
+      return (
+        <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#090C12] text-slate-100">
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-5 text-center gap-1.5">
+            <div className="text-sm font-semibold text-slate-200">
+              Esercizio non disponibile
+            </div>
+            {embedRequestedId && (
+              <div className="text-[11px] font-mono-tabular text-slate-500">
+                ID {embedRequestedId}
+              </div>
+            )}
+          </div>
+          <div className="px-3 py-1.5 border-t border-white/[0.08] bg-[#0B0F17] flex items-center justify-between gap-2 text-[10px] text-slate-400">
+            <span className="truncate">Ferro Motion</span>
+            <span className="whitespace-nowrap shrink-0 text-slate-500">
+              BodyParts3D · CC BY-SA 2.1
+            </span>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#090C12] text-slate-100">
         <div className="flex-1 min-h-0">
           <MotionViewport3D
-            record={activeRecord}
+            record={embedRecord}
             anatomy={anatomy}
             cameraPreset="hero"
             cameraResetNonce={0}
@@ -216,9 +275,17 @@ export default function App() {
             highlightedGroup={null}
           />
         </div>
-        <div className="px-4 py-2 border-t border-white/[0.08] bg-[#0B0F17] flex items-center justify-between text-xs">
-          <span className="font-medium text-slate-200 truncate">{activeRecord.exercise.name}</span>
-          <span className="text-slate-400 whitespace-nowrap shrink-0">Ferro Motion</span>
+        <div
+          className={`border-t border-white/[0.08] bg-[#0B0F17] flex items-center justify-between gap-2 ${
+            embedControlsMinimal ? 'px-2.5 py-1 text-[10px]' : 'px-3 py-1.5 text-[11px]'
+          }`}
+        >
+          <span className="font-medium text-slate-200 truncate">
+            {embedRecord.exercise.name}
+          </span>
+          <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">
+            BodyParts3D · CC BY-SA 2.1
+          </span>
         </div>
       </div>
     );

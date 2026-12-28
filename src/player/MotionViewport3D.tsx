@@ -245,8 +245,8 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
     let frameId = 0;
     const isSoftwareGl = detectSoftwareGl();
 
-    const width = Math.max(280, container.clientWidth);
-    const height = Math.max(260, container.clientHeight);
+    const width = Math.max(180, container.clientWidth);
+    const height = Math.max(180, container.clientHeight);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#090C12');
@@ -272,6 +272,7 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.touchAction = 'none';
     container.appendChild(renderer.domElement);
 
     const onContextLost = (e: Event) => {
@@ -426,6 +427,11 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
     controls.target.copy(initCam.target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
+    controls.enablePan = false;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_ROTATE,
+    };
     controls.minDistance = 1.15;
     controls.maxDistance = 5.8;
     controls.maxPolarAngle = Math.PI * 0.495;

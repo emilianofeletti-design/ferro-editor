@@ -1,4 +1,8 @@
 import { BUILT_IN_EXERCISES } from '../exercises/exercises';
+import {
+  VERIFIED_MOTION_OVERRIDES,
+  type VerifiedExerciseOverrideEntry,
+} from '../exercises/verifiedMotionOverrides';
 import type { EquipmentType, Exercise } from '../types/gym';
 import {
   DEFAULT_ANATOMY_CONFIG,
@@ -199,70 +203,151 @@ function readOverlay(): PersistedOverlay {
   }
 }
 
-export function loadMotionCatalog(): MotionExerciseRecord[] {
-  const overlay = readOverlay();
+function applyVerifiedEntryToRecord(
+  baseRec: MotionExerciseRecord,
+  entry: VerifiedExerciseOverrideEntry
+): MotionExerciseRecord {
+  const mergedOverrides = cloneOverrides(entry.overrides);
+  const equipment = (entry.equipment || baseRec.exercise.equipment) as EquipmentType;
+  return {
+    ...baseRec,
+    exercise: {
+      ...baseRec.exercise,
+      name: entry.name || baseRec.exercise.name,
+      equipment,
+    },
+    sourcePoseId: entry.sourcePoseId || baseRec.sourcePoseId,
+    version: entry.version || baseRec.version,
+    status: entry.status || baseRec.status,
+    reviewerNote: entry.reviewerNote ?? baseRec.reviewerNote,
+    overrides: mergedOverrides,
+    modified: isOverrideModified(mergedOverrides, baseRec.overrides),
+  };
+}
+
+/**
+ * Pure, deterministic published catalog built strictly from repository code
+ * (`BUILT_IN_EXERCISES` + committed `VERIFIED_MOTION_OVERRIDES`), with zero localStorage access.
+ * Used by `?embed=1` and the build-time `catalog-index.json` generator.
+ */
+export function buildPublishedCatalog(): MotionExerciseRecord[] {
+  const verifiedById = new Map<string, VerifiedExerciseOverrideEntry>(
+    VERIFIED_MOTION_OVERRIDES.map((entry) => [entry.id, entry])
+  );
+  const builtInById = new Map<string, Exercise>(BUILT_IN_EXERCISES.map((ex) => [ex.id, ex]));
+
   const baseRecords = BUILT_IN_EXERCISES.map((ex) => {
     const rec = createInitialRecord(ex);
-    const patch = overlay.patchesById[ex.id];
-    if (patch) {
-      const mergedOverrides = cloneOverrides(patch.overrides);
-      // Upgrade legacy patches created before multi-point curves were introduced
-      const existingCurveKeys = Object.keys(mergedOverrides.parameterCurves ?? {});
-      if (existingCurveKeys.length === 0 && rec.overrides.parameterCurves) {
-        const upgradedCurves = { ...(mergedOverrides.parameterCurves ?? {}) };
-        for (const [k, pts] of Object.entries(rec.overrides.parameterCurves)) {
-          const key = k as AnimatableParamKey;
-          if (Math.abs(mergedOverrides[key] ?? 0) < 1e-4 && Array.isArray(pts)) {
-            upgradedCurves[key] = pts.map((pt) => ({ ...pt }));
-          }
-        }
-        mergedOverrides.parameterCurves = upgradedCurves;
-      }
-      return {
-        ...rec,
-        exercise: {
-          ...rec.exercise,
-          name: patch.name ?? rec.exercise.name,
-          equipment: patch.equipment ?? rec.exercise.equipment,
-        },
-        version: patch.version,
-        status: patch.status,
-        reviewerNote: patch.reviewerNote,
-        updatedAtIso: patch.updatedAtIso,
-        overrides: mergedOverrides,
-        modified: isOverrideModified(mergedOverrides, rec.overrides),
-        lastAudit: patch.lastAudit,
-        lastExportedHash: patch.lastExportedHash,
-        lastExportedAtIso: patch.lastExportedAtIso,
-      };
-    }
-    return rec;
+    const verified = verifiedById.get(ex.id);
+    return verified ? applyVerifiedEntryToRecord(rec, verified) : rec;
   });
 
-  const variantRecords = overlay.customVariants.map((v) => ({
-    ...v,
-    overrides: cloneOverrides(v.overrides),
-  }));
+  const committedVariants: MotionExerciseRecord[] = [];
+  for (const entry of VERIFIED_MOTION_OVERRIDES) {
+    if (builtInById.has(entry.id)) continue;
+    const parentEx = entry.parentExerciseId ? builtInById.get(entry.parentExerciseId) : undefined;
+    if (!parentEx) continue;
+    const mergedOverrides = cloneOverrides(entry.overrides);
+    committedVariants.push({
+      exercise: {
+        ...parentEx,
+        id: entry.id,
+        name: entry.name,
+        equipment: (entry.equipment || parentEx.equipment) as EquipmentType,
+        sourcePoseId: entry.sourcePoseId || parentEx.sourcePoseId || parentEx.id,
+        isCustom: true,
+      },
+      sourcePoseId: entry.sourcePoseId || parentEx.sourcePoseId || parentEx.id,
+      parentExerciseId: entry.parentExerciseId ?? undefined,
+      version: entry.version || '1.0',
+      status: entry.status || 'draft',
+      reviewerNote: entry.reviewerNote ?? '',
+      updatedAtIso: '2026-10-16T09:00:00.000Z',
+      modified: true,
+      overrides: mergedOverrides,
+    });
+  }
 
-  return [...variantRecords, ...baseRecords];
+  return [...committedVariants, ...baseRecords];
+}
+
+export function loadMotionCatalog(options?: {
+  ignoreLocalOverlay?: boolean;
+}): MotionExerciseRecord[] {
+  const publishedRecords = buildPublishedCatalog();
+  if (options?.ignoreLocalOverlay) {
+    return publishedRecords;
+  }
+
+  const overlay = readOverlay();
+  const publishedIds = new Set(publishedRecords.map((r) => r.exercise.id));
+
+  const mergedPublished = publishedRecords.map((rec) => {
+    const patch = overlay.patchesById[rec.exercise.id];
+    if (!patch) return rec;
+
+    const mergedOverrides = cloneOverrides(patch.overrides);
+    // Upgrade legacy patches created before multi-point curves were introduced
+    const existingCurveKeys = Object.keys(mergedOverrides.parameterCurves ?? {});
+    if (existingCurveKeys.length === 0 && rec.overrides.parameterCurves) {
+      const upgradedCurves = { ...(mergedOverrides.parameterCurves ?? {}) };
+      for (const [k, pts] of Object.entries(rec.overrides.parameterCurves)) {
+        const key = k as AnimatableParamKey;
+        if (Math.abs(mergedOverrides[key] ?? 0) < 1e-4 && Array.isArray(pts)) {
+          upgradedCurves[key] = pts.map((pt) => ({ ...pt }));
+        }
+      }
+      mergedOverrides.parameterCurves = upgradedCurves;
+    }
+
+    const defaultBaseline = getDefaultOverridesForExercise(rec.exercise);
+    return {
+      ...rec,
+      exercise: {
+        ...rec.exercise,
+        name: patch.name ?? rec.exercise.name,
+        equipment: patch.equipment ?? rec.exercise.equipment,
+      },
+      version: patch.version,
+      status: patch.status,
+      reviewerNote: patch.reviewerNote,
+      updatedAtIso: patch.updatedAtIso,
+      overrides: mergedOverrides,
+      modified: isOverrideModified(mergedOverrides, defaultBaseline),
+      lastAudit: patch.lastAudit,
+      lastExportedHash: patch.lastExportedHash,
+      lastExportedAtIso: patch.lastExportedAtIso,
+    };
+  });
+
+  const localVariants = overlay.customVariants
+    .filter((v) => v?.exercise?.id && !publishedIds.has(v.exercise.id))
+    .map((v) => ({
+      ...v,
+      overrides: cloneOverrides(v.overrides),
+    }));
+
+  return [...localVariants, ...mergedPublished];
 }
 
 export function saveMotionCatalog(records: MotionExerciseRecord[]): void {
   try {
-    const builtInIds = new Set(BUILT_IN_EXERCISES.map((e) => e.id));
+    const publishedById = new Map<string, MotionExerciseRecord>(
+      buildPublishedCatalog().map((r) => [r.exercise.id, r])
+    );
     const customVariants: MotionExerciseRecord[] = [];
     const patchesById: PersistedOverlay['patchesById'] = {};
 
     for (const r of records) {
-      if (!builtInIds.has(r.exercise.id)) {
+      const pubRec = publishedById.get(r.exercise.id);
+      if (!pubRec) {
         customVariants.push(r);
       } else {
-        const defaultRec = createInitialRecord(r.exercise);
         const changed =
-          r.modified ||
-          r.status !== defaultRec.status ||
-          r.version !== defaultRec.version ||
-          r.reviewerNote !== defaultRec.reviewerNote ||
+          computeRecordHash(r) !== computeRecordHash(pubRec) ||
+          r.status !== pubRec.status ||
+          r.version !== pubRec.version ||
+          r.reviewerNote !== pubRec.reviewerNote ||
           Boolean(r.lastAudit) ||
           Boolean(r.lastExportedHash);
         if (changed) {
@@ -542,6 +627,7 @@ export function buildGitHubCommitFile(records: MotionExerciseRecord[]): string {
   }));
 
   return `// Auto-generated by Ferro Motion Studio (${new Date().toISOString()})
+// Drop-in replacement file: save/replace \`src/exercises/verifiedMotionOverrides.ts\`, then commit & push to \`main\`
 // License: MIT (original biomechanical overrides & catalog QA metadata)
 import type { ApprovalStatus, MotionOverrideSpec } from '../types/motion';
 
