@@ -493,25 +493,28 @@ export function createGymMachinesRig(
   }
 
   const lp45Sled = new THREE.Group();
+  // Commercial 45° leg press footplate tilted ~22° from vertical (68° from horizontal)
+  // so ankle dorsiflexion remains physiological throughout deep knee flexion
   const sledPlate = new THREE.Mesh(boxGeo, brushedMat);
   sledPlate.scale.set(0.065, 0.58, 0.68);
-  sledPlate.rotation.z = Math.PI / 4;
+  sledPlate.rotation.z = 0.384;
   sledPlate.receiveShadow = true;
   lp45Sled.add(sledPlate);
 
   const sledFrame = new THREE.Mesh(boxGeo, darkFrameMat);
-  sledFrame.position.set(0.07, 0.07, 0);
-  sledFrame.scale.set(0.08, 0.52, 0.64);
-  sledFrame.rotation.z = Math.PI / 4;
+  sledFrame.position.set(0.09, 0.06, 0);
+  sledFrame.scale.set(0.09, 0.48, 0.62);
+  sledFrame.rotation.z = 0.384;
   lp45Sled.add(sledFrame);
 
-  // Weight horns + loaded plates on sled
+  // Weight horns + loaded plates mounted directly onto the rear carriage horn (behind the footplate)
   const horn = new THREE.Mesh(cylGeo, steelMat);
   horn.rotation.x = Math.PI / 2;
-  horn.position.set(0.11, 0.14, 0);
+  horn.position.set(0.18, 0.14, 0);
   horn.scale.set(0.022, 1.04, 0.022);
   lp45Sled.add(horn);
-  addPlatePair(lp45Sled, cylGeo, rubberMat, amberAccentMat, 0.20, 0.055, 0.44);
+  const lpPlates = addPlatePair(lp45Sled, cylGeo, rubberMat, amberAccentMat, 0.18, 0.055, 0.44);
+  lpPlates.position.set(0.18, 0.14, 0);
   legPressGroup.add(lp45Sled);
   legPressGroup.visible = false;
   group.add(legPressGroup);
@@ -523,15 +526,15 @@ export function createGymMachinesRig(
   hsBase.scale.set(1.48, 0.06, 0.88);
   hackGroup.add(hsBase);
 
-  // Angled footplate facing UP-AND-BACK (+0.593 rad = +34°) directly toward lifter's shins & torso
+  // Ergonomic commercial +20° angled footplate (+0.349 rad) for physiological ankle dorsiflexion at full depth
   const hsFootplate = new THREE.Mesh(boxGeo, brushedMat);
-  hsFootplate.position.set(0.32, 0.18, 0);
-  hsFootplate.rotation.z = 0.593;
-  hsFootplate.scale.set(0.58, 0.045, 0.68);
+  hsFootplate.position.set(0.38, 0.16, 0);
+  hsFootplate.rotation.z = 0.349;
+  hsFootplate.scale.set(0.62, 0.045, 0.68);
   hackGroup.add(hsFootplate);
   const hsFootSupport = new THREE.Mesh(boxGeo, darkFrameMat);
-  hsFootSupport.position.set(0.42, 0.11, 0);
-  hsFootSupport.scale.set(0.18, 0.14, 0.58);
+  hsFootSupport.position.set(0.52, 0.11, 0);
+  hsFootSupport.scale.set(0.24, 0.14, 0.58);
   hackGroup.add(hsFootSupport);
 
   // Guide rails & vertical rear support towers matched collinearly to railDir = (-sin 36°, cos 36°)
