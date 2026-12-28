@@ -1,5 +1,5 @@
 import type { Exercise, MuscleGroup, MovementPattern, EquipmentType } from '../types/gym';
-import { EXTRA_BUILT_IN_EXERCISES } from './exercisesExtra';
+import { EXTRA_ARCHETYPE_STUBS } from './extraPoseArchetypeMap';
 import { buildGymEngineCatalog } from './gymEngineCatalog';
 
 export const MUSCLE_GROUPS: MuscleGroup[] = [
@@ -690,7 +690,39 @@ export const FERRO_ARCHETYPE_EXERCISES: Exercise[] = [
     techniqueCues:
       'Senza retroversione del bacino lavorano solo i flessori dell\'anca (ileopsoas) anziché il retto addominale.',
   },
-  ...EXTRA_BUILT_IN_EXERCISES,
+  {
+    id: 'ex_cyclette_cardio',
+    name: 'Cyclette Stazionaria (Cardio)',
+    primaryMuscle: 'Quadricipiti',
+    secondaryMuscles: ['Glutei', 'Femorali', 'Polpacci'],
+    movementPattern: 'Accosciata (Knee-Dominant)',
+    equipment: 'Macchina Isotonica',
+    resistanceProfile: 'intermedio',
+    videoUrl: '',
+    techniqueSetup:
+      'Regola la sella in modo da avere una leggera flessione del ginocchio (~25°-30°) nel punto morto inferiore, busto leggermente inclinato e presa rilassata sul manubrio.',
+    techniqueExecution:
+      'Mantieni una pedalata rotonda e fluida distribuendo la spinta su tutta la circonferenza della pedivella senza oscillare lateralmente con il bacino.',
+    techniqueCues:
+      'Cadenza regolare, spalle basse e respirazione ritmica per massimizzare l\'efficienza aerobica.',
+  },
+  {
+    id: 'ex_tappeto_cardio',
+    name: 'Tapis Roulant (Cardio)',
+    primaryMuscle: 'Quadricipiti',
+    secondaryMuscles: ['Glutei', 'Femorali', 'Polpacci'],
+    movementPattern: 'Accosciata (Knee-Dominant)',
+    equipment: 'Macchina Isotonica',
+    resistanceProfile: 'intermedio',
+    videoUrl: '',
+    techniqueSetup:
+      'Postura eretta con lieve inclinazione naturale in avanti dalle caviglie, sguardo dritto e braccia piegate a ~90° vicine ai fianchi.',
+    techniqueExecution:
+      'Appoggia il mesopiede sotto il baricentro con falcata elastica e ciclica, accompagnando il passo con un\'oscillazione alternata e fluida delle braccia.',
+    techniqueCues:
+      'Evita di aggrapparti ai corrimano e mantieni il core attivo con cadenza costante.',
+  },
+  ...EXTRA_ARCHETYPE_STUBS,
 ];
 
 export const BUILT_IN_EXERCISES: Exercise[] = buildGymEngineCatalog(FERRO_ARCHETYPE_EXERCISES);

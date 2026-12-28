@@ -444,11 +444,19 @@ export const GYM_ENGINE_EXERCISE_SPECS: GymEngineExerciseSpec[] = [
     "gruppo": "Cardio",
     "sec1": null,
     "sec2": null,
-    "equipment": null,
+    "equipment": "Macchina",
     "machineType": null,
     "focus": "Neutro",
-    "sourcePoseId": "ex_bicycle_crunch_corpo",
-    "embedAvailable": false
+    "sourcePoseId": "ex_cyclette_cardio",
+    "embedAvailable": true,
+    "patch": {
+      "tempo": {
+        "eccentricSec": 0.6,
+        "bottomPauseSec": 0,
+        "concentricSec": 0.6,
+        "topPauseSec": 0
+      }
+    }
   },
   {
     "id": "42",
@@ -456,11 +464,19 @@ export const GYM_ENGINE_EXERCISE_SPECS: GymEngineExerciseSpec[] = [
     "gruppo": "Cardio",
     "sec1": null,
     "sec2": null,
-    "equipment": null,
+    "equipment": "Macchina",
     "machineType": null,
     "focus": "Neutro",
-    "sourcePoseId": "ex_mountain_climber_corpo",
-    "embedAvailable": false
+    "sourcePoseId": "ex_tappeto_cardio",
+    "embedAvailable": true,
+    "patch": {
+      "tempo": {
+        "eccentricSec": 0.6,
+        "bottomPauseSec": 0,
+        "concentricSec": 0.6,
+        "topPauseSec": 0
+      }
+    }
   },
   {
     "id": "43",

@@ -287,6 +287,16 @@ export function loadMotionCatalog(options?: {
     if (!patch) return rec;
 
     const mergedOverrides = cloneOverrides(patch.overrides);
+    // Upgrade legacy symmetric 1.4/0.2/1.4/0.2 default tempo to the new 2.4/0.2/0.8/0.2 hypertrophy TUT
+    const t = mergedOverrides.tempo;
+    if (
+      Math.abs(t.eccentricSec - 1.4) < 1e-3 &&
+      Math.abs(t.bottomPauseSec - 0.2) < 1e-3 &&
+      Math.abs(t.concentricSec - 1.4) < 1e-3 &&
+      Math.abs(t.topPauseSec - 0.2) < 1e-3
+    ) {
+      mergedOverrides.tempo = { ...DEFAULT_MOTION_OVERRIDES.tempo };
+    }
     // Upgrade legacy patches created before multi-point curves were introduced
     const existingCurveKeys = Object.keys(mergedOverrides.parameterCurves ?? {});
     if (existingCurveKeys.length === 0 && rec.overrides.parameterCurves) {

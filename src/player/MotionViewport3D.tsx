@@ -13,7 +13,7 @@ import {
 } from '../anatomy/anatomyAtlas3d';
 import type { ExercisePose3D, Vec3 } from '../core/exercisePoseSolver';
 import { getTotalTempoDuration, solveMotionPose3D } from '../core/motionEditorEngine';
-import { computeCameraForPreset } from '../exporters/universalExporter';
+import { computeCameraForPreset } from '../core/cameraPresets';
 import {
   DEFAULT_MOTION_OVERRIDES,
   type AnatomyConfig,
@@ -21,6 +21,17 @@ import {
   type GizmoHandleId,
   type MotionExerciseRecord,
 } from '../types/motion';
+
+declare global {
+  interface Window {
+    __ferroCapture?: {
+      isReady: () => boolean;
+      getDurationSec: () => number;
+      renderFrameDataUrl: (u: number) => string;
+    };
+    __ferroSelectExercise?: (id: string) => boolean;
+  }
+}
 
 export interface LiveTelemetrySnapshot {
   phase: 'eccentric' | 'bottom_pause' | 'concentric' | 'top_pause';
@@ -48,6 +59,8 @@ interface MotionViewport3DProps {
   onGizmoDrag?: (handle: GizmoHandleId, deltaX: number, deltaY: number) => void;
   onTimelineChange?: (u: number) => void;
   onTelemetryChange?: (snapshot: LiveTelemetrySnapshot) => void;
+  isEmbed?: boolean;
+  captureMode?: boolean;
   className?: string;
 }
 
@@ -171,6 +184,8 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
   onGizmoDrag,
   onTimelineChange,
   onTelemetryChange,
+  isEmbed = false,
+  captureMode = false,
   className = '',
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -263,12 +278,16 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
 
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
+      preserveDrawingBuffer: captureMode,
       powerPreference: 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    const maxPixelRatio = captureMode ? 1 : isEmbed ? 1.5 : 2;
+    renderer.setPixelRatio(
+      captureMode ? 1 : isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, maxPixelRatio)
+    );
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -707,7 +726,7 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
     };
 
     const startLoop = () => {
-      if (disposed || loopStarted) return;
+      if (disposed || loopStarted || captureMode) return;
       loopStarted = true;
       lastTime = performance.now();
       if (isSoftwareGl) {
@@ -716,6 +735,56 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
         frameId = requestAnimationFrame(tick);
       }
     };
+
+    const renderDeterministicFrame = (u: number): string => {
+      const rec = recordRef.current;
+      const ana = anatomyRef.current;
+      const { pose: camPose } = solveMotionPose3D(rec.exercise, 0, {
+        sourcePoseId: rec.sourcePoseId,
+        overrides: rec.overrides,
+        anatomy: ana,
+      });
+      const cam = computeCameraForPreset(camPose, cameraPreset);
+      camera.position.copy(cam.pos);
+      controls.target.copy(cam.target);
+      controls.update();
+
+      const { pose } = solveMotionPose3D(rec.exercise, u, {
+        sourcePoseId: rec.sourcePoseId,
+        overrides: rec.overrides,
+        anatomy: ana,
+      });
+      if (rig) {
+        updateAnatomyAtlasRig(
+          rig,
+          pose,
+          rec.exercise,
+          ana.displayMode,
+          highlightRef.current,
+          ana
+        );
+        contactShadow.position.x = pose.pelvisCenter.x;
+        contactShadow.position.z = pose.pelvisCenter.z;
+      }
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL('image/png');
+    };
+
+    if (captureMode) {
+      window.__ferroCapture = {
+        isReady: () => Boolean(rig) && !disposed,
+        getDurationSec: () => {
+          const rec = recordRef.current;
+          const { tempoSample } = solveMotionPose3D(rec.exercise, 0, {
+            sourcePoseId: rec.sourcePoseId,
+            overrides: rec.overrides,
+            anatomy: anatomyRef.current,
+          });
+          return tempoSample.totalDurationSec;
+        },
+        renderFrameDataUrl: (u: number) => renderDeterministicFrame(u),
+      };
+    }
 
     if (!isAnatomyAtlasReady()) setLoading(true);
     setLoadError(null);
@@ -742,7 +811,11 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
         }
         if (disposed) return;
         setLoading(false);
-        frameId = window.setTimeout(startLoop, 0);
+        if (captureMode) {
+          renderer.render(scene, camera);
+        } else {
+          frameId = window.setTimeout(startLoop, 0);
+        }
       })
       .catch((err) => {
         if (disposed) return;
@@ -753,6 +826,9 @@ export const MotionViewport3D: React.FC<MotionViewport3DProps> = ({
 
     return () => {
       disposed = true;
+      if (captureMode && window.__ferroCapture) {
+        delete window.__ferroCapture;
+      }
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       ro.disconnect();

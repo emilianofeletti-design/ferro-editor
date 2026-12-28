@@ -4,6 +4,11 @@ on:
   push:
     branches: ['main']
   workflow_dispatch:
+    inputs:
+      max_render:
+        description: 'Max new/updated exercises to render in this run (remaining are completed on subsequent runs)'
+        required: false
+        default: '60'
 
 permissions:
   contents: read
@@ -17,6 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,11 +35,36 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Ensure ffmpeg is installed
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+
+      - name: Cache Playwright Chromium browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package.json') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
       - name: Typecheck
         run: npm run lint
 
       - name: Build production bundle
-        run: npm run build
+        run: npx vite build
+
+      - name: Build incremental MP4 + WebP media assets
+        env:
+          MAX_RENDER: ${{ github.event.inputs.max_render || '60' }}
+        run: npx tsx scripts/buildMediaAssets.ts --max-render="$MAX_RENDER" --concurrency=3
+
+      - name: Generate catalog-index.json
+        run: npx tsx scripts/generateCatalogIndex.ts
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

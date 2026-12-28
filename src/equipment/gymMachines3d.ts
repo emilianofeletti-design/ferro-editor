@@ -1074,6 +1074,137 @@ export function createGymMachinesRig(
   meadowsLandmineGroup.visible = false;
   group.add(meadowsLandmineGroup);
 
+  // 19) Commercial Spin Bike / Stationary Bike (Cyclette)
+  const stationaryBikeGroup = new THREE.Group();
+  const sbBaseFront = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbBaseFront.castShadow = true;
+  sbBaseFront.receiveShadow = true;
+  const sbBaseRear = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbBaseRear.castShadow = true;
+  sbBaseRear.receiveShadow = true;
+  const sbSpine = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbSpine.castShadow = true;
+  const sbSeatTube = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbSeatTube.castShadow = true;
+  const sbSeatPost = new THREE.Mesh(cylGeo, steelMat);
+  sbSeatPost.castShadow = true;
+  const sbSaddle = new THREE.Mesh(boxGeo, padMat);
+  sbSaddle.castShadow = true;
+  const sbHeadTube = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbHeadTube.castShadow = true;
+  const sbStem = new THREE.Mesh(cylGeo, steelMat);
+  sbStem.castShadow = true;
+  const sbFlywheelMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    metalness: 0.72,
+    roughness: 0.28,
+  });
+  const sbFlywheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.048, 32);
+  const sbFlywheel = new THREE.Mesh(sbFlywheelGeo, sbFlywheelMat);
+  sbFlywheel.rotation.x = Math.PI / 2;
+  sbFlywheel.castShadow = true;
+  const sbFlyRimGeo = new THREE.TorusGeometry(0.225, 0.018, 12, 32);
+  const sbFlyRim = new THREE.Mesh(sbFlyRimGeo, steelMat);
+  const sbResistKnob = new THREE.Mesh(cylGeo, amberAccentMat);
+  const sbCrankHub = new THREE.Mesh(cylGeo, steelMat);
+  sbCrankHub.rotation.x = Math.PI / 2;
+  const sbCrankL = new THREE.Mesh(cylGeo, steelMat);
+  const sbCrankR = new THREE.Mesh(cylGeo, steelMat);
+  const sbPedalL = new THREE.Mesh(boxGeo, rubberMat);
+  const sbPedalR = new THREE.Mesh(boxGeo, rubberMat);
+  const sbHandleCross = new THREE.Mesh(cylGeo, darkFrameMat);
+  sbHandleCross.rotation.x = Math.PI / 2;
+  const sbGripL = new THREE.Mesh(cylGeo, rubberMat);
+  const sbGripR = new THREE.Mesh(cylGeo, rubberMat);
+  const sbConsole = new THREE.Mesh(boxGeo, darkFrameMat);
+  const sbConsoleScreen = new THREE.Mesh(boxGeo, amberAccentMat);
+  const sbCrankPost = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbCrankPost.castShadow = true;
+  const sbRearStay = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbRearStay.castShadow = true;
+  const sbForkL = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbForkL.castShadow = true;
+  const sbForkR = new THREE.Mesh(boxGeo, darkFrameMat);
+  sbForkR.castShadow = true;
+  const sbFlyAxle = new THREE.Mesh(cylGeo, steelMat);
+  sbFlyAxle.rotation.x = Math.PI / 2;
+  stationaryBikeGroup.add(
+    sbBaseFront,
+    sbBaseRear,
+    sbSpine,
+    sbCrankPost,
+    sbRearStay,
+    sbForkL,
+    sbForkR,
+    sbFlyAxle,
+    sbSeatTube,
+    sbSeatPost,
+    sbSaddle,
+    sbHeadTube,
+    sbStem,
+    sbFlywheel,
+    sbFlyRim,
+    sbResistKnob,
+    sbCrankHub,
+    sbCrankL,
+    sbCrankR,
+    sbPedalL,
+    sbPedalR,
+    sbHandleCross,
+    sbGripL,
+    sbGripR,
+    sbConsole,
+    sbConsoleScreen
+  );
+  stationaryBikeGroup.visible = false;
+  group.add(stationaryBikeGroup);
+
+  // 20) Commercial Motorized Treadmill (Tappeto)
+  const treadmillGroup = new THREE.Group();
+  const tmFrame = new THREE.Mesh(boxGeo, darkFrameMat);
+  tmFrame.castShadow = true;
+  tmFrame.receiveShadow = true;
+  const tmBelt = new THREE.Mesh(boxGeo, rubberMat);
+  tmBelt.receiveShadow = true;
+  const tmRailL = new THREE.Mesh(boxGeo, brushedMat);
+  const tmRailR = new THREE.Mesh(boxGeo, brushedMat);
+  const tmHood = new THREE.Mesh(boxGeo, darkFrameMat);
+  tmHood.castShadow = true;
+  const tmHoodStripe = new THREE.Mesh(boxGeo, amberAccentMat);
+  const tmPostL = new THREE.Mesh(boxGeo, darkFrameMat);
+  tmPostL.castShadow = true;
+  const tmPostR = new THREE.Mesh(boxGeo, darkFrameMat);
+  tmPostR.castShadow = true;
+  const tmHandrailL = new THREE.Mesh(cylGeo, rubberMat);
+  const tmHandrailR = new THREE.Mesh(cylGeo, rubberMat);
+  const tmConsoleBody = new THREE.Mesh(boxGeo, darkFrameMat);
+  tmConsoleBody.castShadow = true;
+  const tmConsoleScreen = new THREE.Mesh(boxGeo, padMat);
+  const tmConsoleAccent = new THREE.Mesh(boxGeo, amberAccentMat);
+  const tmSlats: THREE.Mesh[] = [];
+  for (let i = 0; i < 6; i++) {
+    const slat = new THREE.Mesh(boxGeo, darkFrameMat);
+    tmSlats.push(slat);
+    treadmillGroup.add(slat);
+  }
+  treadmillGroup.add(
+    tmFrame,
+    tmBelt,
+    tmRailL,
+    tmRailR,
+    tmHood,
+    tmHoodStripe,
+    tmPostL,
+    tmPostR,
+    tmHandrailL,
+    tmHandrailR,
+    tmConsoleBody,
+    tmConsoleScreen,
+    tmConsoleAccent
+  );
+  treadmillGroup.visible = false;
+  group.add(treadmillGroup);
+
   const hideAll = () => {
     rack.g.visible = false;
     smith.g.visible = false;
@@ -1095,6 +1226,8 @@ export function createGymMachinesRig(
     abWheelGroup.visible = false;
     nordicBenchGroup.visible = false;
     meadowsLandmineGroup.visible = false;
+    stationaryBikeGroup.visible = false;
+    treadmillGroup.visible = false;
     for (const t of towerGroups) t.root.visible = false;
   };
 
@@ -2286,6 +2419,140 @@ export function createGymMachinesRig(
         );
         break;
       }
+
+      case 'stationary_bike': {
+        stationaryBikeGroup.visible = true;
+        const s = machine.seatPos;
+        const c = machine.crankCenter;
+        const hl = machine.handleLeft;
+        const hr = machine.handleRight;
+
+        // Grounded H-base stabilizers flush at y = 0
+        sbBaseRear.position.set(-0.46, 0.03, 0);
+        sbBaseRear.scale.set(0.08, 0.06, 0.54);
+        sbBaseFront.position.set(0.56, 0.03, 0);
+        sbBaseFront.scale.set(0.08, 0.06, 0.54);
+        sbSpine.position.set(0.05, 0.045, 0);
+        sbSpine.scale.set(1.06, 0.07, 0.09);
+
+        // Main frame seat tube + bottom-bracket pedestal + rear triangulated stay
+        orientBoxBetween(sbCrankPost, c.x, 0.045, 0, c.x, c.y + 0.02, 0, 0.075, 0.068);
+        orientBoxBetween(sbRearStay, -0.38, 0.05, 0, (c.x + s.x) * 0.5, (c.y + s.y - 0.24) * 0.52, 0, 0.052, 0.048);
+        orientBoxBetween(sbSeatTube, c.x - 0.03, c.y, 0, s.x + 0.02, s.y - 0.24, 0, 0.065, 0.058);
+        orientCylinderBetween(sbSeatPost, s.x + 0.02, s.y - 0.26, 0, s.x, s.y - 0.035, 0, 0.019);
+        sbSaddle.position.set(s.x - 0.01, s.y - 0.025, 0);
+        sbSaddle.scale.set(0.25, 0.055, 0.16);
+
+        // Front frame down-tube, twin grounded flywheel fork blades, flywheel & amber tension dial
+        const flyX = 0.44;
+        const flyY = 0.44;
+        orientBoxBetween(sbHeadTube, c.x + 0.02, c.y, 0, 0.46, 0.78, 0, 0.068, 0.062);
+        orientBoxBetween(sbForkL, 0.48, 0.05, -0.048, 0.45, 0.75, -0.042, 0.036, 0.024);
+        orientBoxBetween(sbForkR, 0.48, 0.05, 0.048, 0.45, 0.75, 0.042, 0.036, 0.024);
+        sbFlyAxle.position.set(flyX, flyY, 0);
+        sbFlyAxle.scale.set(0.022, 0.125, 0.022);
+        orientCylinderBetween(sbStem, 0.46, 0.76, 0, hl.x - 0.02, hl.y - 0.03, 0, 0.020);
+        sbFlywheel.position.set(flyX, flyY, 0);
+        sbFlywheel.rotation.y = -machine.crankAngleRad * 3;
+        sbFlyRim.position.set(flyX, flyY, 0);
+        sbResistKnob.position.set(0.32, 0.68, 0);
+        sbResistKnob.scale.set(0.026, 0.055, 0.026);
+
+        // Animated crank arms & pedals following leftPedal / rightPedal
+        sbCrankHub.position.set(c.x, c.y, 0);
+        sbCrankHub.scale.set(0.055, 0.16, 0.055);
+        orientCylinderBetween(
+          sbCrankL,
+          c.x,
+          c.y,
+          -0.085,
+          machine.leftPedal.x,
+          machine.leftPedal.y,
+          machine.leftPedal.z,
+          0.014
+        );
+        orientCylinderBetween(
+          sbCrankR,
+          c.x,
+          c.y,
+          0.085,
+          machine.rightPedal.x,
+          machine.rightPedal.y,
+          machine.rightPedal.z,
+          0.014
+        );
+        sbPedalL.position.set(machine.leftPedal.x, machine.leftPedal.y, machine.leftPedal.z);
+        sbPedalL.scale.set(0.11, 0.024, 0.09);
+        sbPedalR.position.set(machine.rightPedal.x, machine.rightPedal.y, machine.rightPedal.z);
+        sbPedalR.scale.set(0.11, 0.024, 0.09);
+
+        // Bullhorn handlebars & compact center console
+        const hMidX = (hl.x + hr.x) * 0.5;
+        const hMidY = (hl.y + hr.y) * 0.5;
+        sbHandleCross.position.set(hMidX - 0.02, hMidY - 0.01, 0);
+        sbHandleCross.scale.set(0.016, Math.abs(hr.z - hl.z) + 0.04, 0.016);
+        orientCylinderBetween(sbGripL, hl.x - 0.08, hl.y - 0.01, hl.z, hl.x + 0.09, hl.y + 0.015, hl.z, 0.018);
+        orientCylinderBetween(sbGripR, hr.x - 0.08, hr.y - 0.01, hr.z, hr.x + 0.09, hr.y + 0.015, hr.z, 0.018);
+        sbConsole.position.set(hMidX + 0.03, hMidY + 0.05, 0);
+        sbConsole.rotation.z = 0.45;
+        sbConsole.scale.set(0.10, 0.028, 0.14);
+        sbConsoleScreen.position.set(hMidX + 0.022, hMidY + 0.064, 0);
+        sbConsoleScreen.rotation.z = 0.45;
+        sbConsoleScreen.scale.set(0.075, 0.008, 0.10);
+        break;
+      }
+
+      case 'treadmill': {
+        treadmillGroup.visible = true;
+        const cx = machine.beltCenterX;
+        const topY = machine.deckTopY;
+        const deckLen = 1.62;
+        const deckW = 0.72;
+
+        // Heavy grounded running deck + matte belt + side aluminum foot rails
+        tmFrame.position.set(cx, topY * 0.44, 0);
+        tmFrame.scale.set(deckLen, topY * 0.88, deckW);
+        tmBelt.position.set(cx - 0.04, topY - 0.012, 0);
+        tmBelt.scale.set(deckLen - 0.24, 0.024, 0.50);
+        tmRailL.position.set(cx - 0.02, topY - 0.005, -0.31);
+        tmRailL.scale.set(deckLen - 0.14, 0.03, 0.10);
+        tmRailR.position.set(cx - 0.02, topY - 0.005, 0.31);
+        tmRailR.scale.set(deckLen - 0.14, 0.03, 0.10);
+
+        // Animated scrolling belt slats moving cleanly backward (-X) synced to gait phase
+        const slatSpan = deckLen - 0.30;
+        for (let i = 0; i < tmSlats.length; i++) {
+          const frac = ((i / tmSlats.length - machine.beltPhase01) % 1 + 1) % 1;
+          const sx = cx - 0.04 - slatSpan * 0.5 + frac * slatSpan;
+          tmSlats[i].position.set(sx, topY + 0.002, 0);
+          tmSlats[i].scale.set(0.022, 0.004, 0.47);
+        }
+
+        // Front motor hood + amber trim strip
+        const frontX = cx + deckLen * 0.5 - 0.06;
+        tmHood.position.set(frontX, topY + 0.055, 0);
+        tmHood.scale.set(0.32, 0.14, deckW + 0.02);
+        tmHoodStripe.position.set(frontX - 0.15, topY + 0.12, 0);
+        tmHoodStripe.scale.set(0.028, 0.016, deckW - 0.08);
+
+        // Twin angled front uprights & side safety handrails
+        orientBoxBetween(tmPostL, frontX + 0.02, topY, -0.34, frontX - 0.10, 1.24, -0.34, 0.065, 0.055);
+        orientBoxBetween(tmPostR, frontX + 0.02, topY, 0.34, frontX - 0.10, 1.24, 0.34, 0.065, 0.055);
+        orientCylinderBetween(tmHandrailL, frontX - 0.07, 1.05, -0.34, frontX - 0.56, 1.02, -0.34, 0.021);
+        orientCylinderBetween(tmHandrailR, frontX - 0.07, 1.05, 0.34, frontX - 0.56, 1.02, 0.34, 0.021);
+
+        // Wide commercial console + screen
+        tmConsoleBody.position.set(frontX - 0.12, 1.26, 0);
+        tmConsoleBody.rotation.z = 0.48;
+        tmConsoleBody.scale.set(0.24, 0.06, 0.76);
+        tmConsoleScreen.position.set(frontX - 0.145, 1.288, 0);
+        tmConsoleScreen.rotation.z = 0.48;
+        tmConsoleScreen.scale.set(0.16, 0.015, 0.44);
+        tmConsoleAccent.position.set(frontX - 0.21, 1.23, 0);
+        tmConsoleAccent.rotation.z = 0.48;
+        tmConsoleAccent.scale.set(0.02, 0.018, 0.52);
+        break;
+      }
     }
   };
 
@@ -2295,6 +2562,9 @@ export function createGymMachinesRig(
     dispose: () => {
       brushedMat.dispose();
       mlPlateMat.dispose();
+      sbFlywheelMat.dispose();
+      sbFlywheelGeo.dispose();
+      sbFlyRimGeo.dispose();
     },
   };
 }

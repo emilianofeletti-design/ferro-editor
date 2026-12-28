@@ -171,9 +171,9 @@ export interface ExportJobConfig {
 }
 
 export const DEFAULT_TEMPO: TempoPhases = {
-  eccentricSec: 1.4,
+  eccentricSec: 2.4,
   bottomPauseSec: 0.2,
-  concentricSec: 1.4,
+  concentricSec: 0.8,
   topPauseSec: 0.2,
 };
 
@@ -224,7 +224,7 @@ export const DEFAULT_EXPORT_CONFIG: ExportJobConfig = {
   backgroundMode: 'dark',
   customBgColor: '#090C12',
   cameraPreset: 'hero',
-  durationSec: 3.2,
+  durationSec: 3.6,
   highlightMode: 'primary_secondary',
   showEquipment: true,
   displayMode: 'ecorche',

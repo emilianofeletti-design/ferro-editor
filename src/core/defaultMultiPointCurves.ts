@@ -42,6 +42,14 @@ export function buildDefaultMultiPointCurves(
   const sig = `${ex.id} ${ex.sourcePoseId ?? ''} ${ex.name}`.toLowerCase();
   const pattern = ex.movementPattern;
 
+  // 0) Continuous cardio machines (Stationary Bike / Treadmill) use pure cyclical kinematics with neutral curves
+  if (/cyclette|tappeto|treadmill|stationary_bike/.test(sig)) {
+    return {
+      torsoLeanOffsetDeg: c3('def_tl', 0, 0, 0),
+      kneeDepthOffsetM: c3('def_kd', 0, 0, 0),
+    };
+  }
+
   // 1) Dynamic spinal flexion core (Crunches, Sit-ups, V-Up)
   if (
     /crunch|sit_up|sit-up|v_up|jackknife/.test(sig) &&
@@ -104,7 +112,7 @@ export function buildDefaultMultiPointCurves(
     const isDbPress = isBenchPress && ex.equipment === 'Manubri';
     return {
       lumbarArchOffsetM: c3('def_la', isBenchPress ? 0.03 : 0.02, isBenchPress ? 0.04 : 0.03, isBenchPress ? 0.03 : 0.02),
-      sternumClosureM: isDbPress ? c3('def_st', 0, 0, 0) : c3('def_st', -0.01, -0.03, -0.01),
+      sternumClosureM: isFly || isDbPress ? c3('def_st', 0, 0, 0) : c3('def_st', -0.01, -0.03, -0.01),
       elbowFlareOffsetDeg: isFly || isDbPress ? c3('def_ef', 0, 0, 0) : c3('def_ef', 0, -3, 0),
       handOffsetY: c3('def_hy', 0, 0, 0),
     };

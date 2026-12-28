@@ -38,12 +38,42 @@ export function getTotalTempoDuration(tempo: TempoPhases): number {
   );
 }
 
+type SolverCycleKind = 'ecc_first' | 'con_first' | 'alt_ecc_first' | 'alt_con_first' | 'symmetric';
+
+const solverCycleKindCache = new Map<string, SolverCycleKind>();
+
+function getSolverCycleKind(solverExercise: Exercise): SolverCycleKind {
+  const key = solverExercise.id;
+  const cached = solverCycleKindCache.get(key);
+  if (cached !== undefined) return cached;
+  const s0 = solveExercisePose3D(solverExercise, 0).telemetry.stretchFactor;
+  const s25 = solveExercisePose3D(solverExercise, 0.25).telemetry.stretchFactor;
+  const s50 = solveExercisePose3D(solverExercise, 0.5).telemetry.stretchFactor;
+
+  let kind: SolverCycleKind = 'symmetric';
+  if (s50 > s0 + 0.15) kind = 'ecc_first';
+  else if (s50 < s0 - 0.15) kind = 'con_first';
+  else if (s25 > s0 + 0.15) kind = 'alt_ecc_first';
+  else if (s25 < s0 - 0.15) kind = 'alt_con_first';
+
+  solverCycleKindCache.set(key, kind);
+  return kind;
+}
+
 /**
  * Maps linear timeline playback position u in [0, 1) through the 4 biomechanical
- * tempo phases into the symmetric Ferro solver parameter p in [0, 1) where
- * 0 -> 0.5 is lowering/eccentric and 0.5 -> 1.0 is lifting/concentric.
+ * tempo phases into the Ferro solver parameter p in [0, 1).
+ *
+ * Automatically respects each solver's stretch direction so Phase 1 (0..eccEnd)
+ * ALWAYS performs the slow controlled eccentric and Phase 3 (botEnd..conEnd)
+ * ALWAYS performs the fast concentric drive — including single-cycle pulls/curls
+ * and double-cycle alternating exercises (e.g. alternating curls & walking lunges).
  */
-export function evaluateTempoPhase(uRaw: number, tempo: TempoPhases): TempoSample {
+export function evaluateTempoPhase(
+  uRaw: number,
+  tempo: TempoPhases,
+  cycleKind: SolverCycleKind = 'ecc_first'
+): TempoSample {
   const safeU = Number.isFinite(uRaw) ? uRaw : 0;
   const u = ((safeU % 1) + 1) % 1;
   const ecc = Math.max(0.15, Number.isFinite(tempo.eccentricSec) ? tempo.eccentricSec : 0.15);
@@ -56,10 +86,74 @@ export function evaluateTempoPhase(uRaw: number, tempo: TempoPhases): TempoSampl
   const botEnd = (ecc + bot) / total;
   const conEnd = (ecc + bot + con) / total;
 
+  if (cycleKind === 'symmetric') {
+    return {
+      solverP: u,
+      phase: u < 0.5 ? 'eccentric' : 'concentric',
+      totalDurationSec: total,
+      boundaries: { eccEnd: 0.5, botEnd: 0.5, conEnd: 1 },
+    };
+  }
+
+  // Alternating built-in 2-side solvers (0..0.5 right side, 0.5..1.0 left side):
+  // run a continuous monotonic half-cycle (0 -> 0.5 -> 1.0) on each side so u = 0.5
+  // and u = 1.0 meet seamlessly at the shared neutral/stretched transition pose.
+  if (cycleKind === 'alt_ecc_first' || cycleKind === 'alt_con_first') {
+    const isSecondSide = u >= 0.5;
+    const subU = isSecondSide ? (u - 0.5) * 2 : u * 2;
+    const halfOffset = isSecondSide ? 0.5 : 0;
+    const altTotalDuration = total * 1.4;
+    let subP = 0;
+    let phase: TempoSample['phase'] = 'eccentric';
+
+    if (cycleKind === 'alt_ecc_first') {
+      if (subU < eccEnd) {
+        subP = (subU / eccEnd) * 0.5;
+        phase = 'eccentric';
+      } else if (subU < botEnd) {
+        subP = 0.5;
+        phase = 'bottom_pause';
+      } else if (subU < conEnd) {
+        subP = 0.5 + ((subU - botEnd) / Math.max(1e-4, conEnd - botEnd)) * 0.5;
+        phase = 'concentric';
+      } else {
+        subP = 1;
+        phase = 'top_pause';
+      }
+    } else {
+      const conEndAlt = con / total;
+      const topEndAlt = (con + top) / total;
+      const eccEndAlt = (con + top + ecc) / total;
+      if (subU < conEndAlt) {
+        subP = (subU / conEndAlt) * 0.5;
+        phase = 'concentric';
+      } else if (subU < topEndAlt) {
+        subP = 0.5;
+        phase = 'top_pause';
+      } else if (subU < eccEndAlt) {
+        subP = 0.5 + ((subU - topEndAlt) / Math.max(1e-4, eccEndAlt - topEndAlt)) * 0.5;
+        phase = 'eccentric';
+      } else {
+        subP = 1;
+        phase = 'bottom_pause';
+      }
+    }
+
+    const rawSolverP = halfOffset + subP * 0.5;
+    return {
+      solverP: rawSolverP >= 1 ? 0 : rawSolverP,
+      phase,
+      totalDurationSec: altTotalDuration,
+      boundaries: { eccEnd, botEnd, conEnd },
+    };
+  }
+
+  const concentricFirst = cycleKind === 'con_first';
+
   if (u < eccEnd) {
     const local = u / eccEnd;
     return {
-      solverP: local * 0.5,
+      solverP: concentricFirst ? 0.5 + local * 0.5 : local * 0.5,
       phase: 'eccentric',
       totalDurationSec: total,
       boundaries: { eccEnd, botEnd, conEnd },
@@ -67,7 +161,7 @@ export function evaluateTempoPhase(uRaw: number, tempo: TempoPhases): TempoSampl
   }
   if (u < botEnd) {
     return {
-      solverP: 0.5,
+      solverP: concentricFirst ? 0 : 0.5,
       phase: 'bottom_pause',
       totalDurationSec: total,
       boundaries: { eccEnd, botEnd, conEnd },
@@ -76,14 +170,14 @@ export function evaluateTempoPhase(uRaw: number, tempo: TempoPhases): TempoSampl
   if (u < conEnd) {
     const local = (u - botEnd) / Math.max(1e-4, conEnd - botEnd);
     return {
-      solverP: 0.5 + local * 0.5,
+      solverP: concentricFirst ? local * 0.5 : 0.5 + local * 0.5,
       phase: 'concentric',
       totalDurationSec: total,
       boundaries: { eccEnd, botEnd, conEnd },
     };
   }
   return {
-    solverP: 0,
+    solverP: concentricFirst ? 0.5 : 0,
     phase: 'top_pause',
     totalDurationSec: total,
     boundaries: { eccEnd, botEnd, conEnd },
@@ -570,7 +664,8 @@ export function solveMotionPose3D(
       ? { ...exercise, id: resolvedSolverId }
       : exercise;
 
-  const tempoSample = evaluateTempoPhase(timelineU, overrides.tempo);
+  const cycleKind = getSolverCycleKind(solverExercise);
+  const tempoSample = evaluateTempoPhase(timelineU, overrides.tempo, cycleKind);
   const mappedP = mapProgressWithRom(tempoSample.solverP, overrides, solverExercise.id);
 
   const basePose = clonePose(solveExercisePose3D(solverExercise, mappedP));
@@ -582,9 +677,9 @@ export function solveMotionPose3D(
 
   // Execution mode: alternating (180° phase shift on right side) or unilateral
   if (overrides.executionMode !== 'bilateral') {
-    const startP = mapProgressWithRom(0, overrides, solverExercise.id);
+    const startP = mapProgressWithRom(cycleKind === 'con_first' ? 0.5 : 0, overrides, solverExercise.id);
     const altU = (timelineU + 0.5) % 1;
-    const altTempo = evaluateTempoPhase(altU, overrides.tempo);
+    const altTempo = evaluateTempoPhase(altU, overrides.tempo, cycleKind);
     const altP = mapProgressWithRom(altTempo.solverP, overrides, solverExercise.id);
 
     // Rigid barbells cannot move asymmetrically: convert to independent dumbbells cleanly

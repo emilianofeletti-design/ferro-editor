@@ -1,4 +1,4 @@
-import { EXTRA_POSE_ARCHETYPE_MAP } from '../exercises/exercisesExtra';
+import { EXTRA_POSE_ARCHETYPE_MAP } from '../exercises/extraPoseArchetypeMap';
 import type { Exercise } from '../types/gym';
 import { enforcePoseClearance } from './poseCollisionSolver';
 
@@ -113,7 +113,23 @@ export type MachineProp =
     }
   | { kind: 'ab_wheel'; center: Vec3 }
   | { kind: 'nordic_bench'; kneePos: Vec3; anklePos: Vec3 }
-  | { kind: 'meadows_landmine'; pivotPos: Vec3; gripPos: Vec3 };
+  | { kind: 'meadows_landmine'; pivotPos: Vec3; gripPos: Vec3 }
+  | {
+      kind: 'stationary_bike';
+      seatPos: Vec3;
+      crankCenter: Vec3;
+      leftPedal: Vec3;
+      rightPedal: Vec3;
+      handleLeft: Vec3;
+      handleRight: Vec3;
+      crankAngleRad: number;
+    }
+  | {
+      kind: 'treadmill';
+      beltCenterX: number;
+      deckTopY: number;
+      beltPhase01: number;
+    };
 
 export interface ExerciseApparatus {
   barbell?: {
@@ -736,6 +752,9 @@ function resolveExerciseArchetype(ex: Exercise): string {
     'ex_curl_bilanciere_ez',
     'ex_estensioni_tricipiti_cavo_sopra_testa_singolo',
     'ex_bicycle_crunch_corpo',
+    // Cardio machines (234/234 complete GymEngine coverage)
+    'ex_cyclette_cardio',
+    'ex_tappeto_cardio',
   ]);
   if (knownIds.has(ex.id)) return ex.id;
   if (EXTRA_POSE_ARCHETYPE_MAP[ex.id]) return EXTRA_POSE_ARCHETYPE_MAP[ex.id];
@@ -993,13 +1012,13 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
 
     if (arch === 'ex_croci_manubri_panca') {
       // TRUE Supine Flat Dumbbell Chest Fly:
-      // Fixed soft elbow bend (~18°, radius 0.548m), sweeping along a horizontal arc over the chest.
-      // Bottom stops cleanly near torso plane (pitch >= 4°) to protect anterior shoulder capsule!
+      // Fixed soft elbow bend (~129° interior / ~51° flexion, radius 0.514m) throughout the entire arc.
+      // Arms hug a barrel overhead at top (elbows bowed outward) and open wide to torso plane at bottom.
       stretchFactor = d;
       stretchAtHalf = true;
-      const elevDeg = lerp(74, 8, d); // 74° = nearly overhead (converged), 8° = parallel to floor (safe stretch)
-      const yawDeg = lerp(-8, -14, d); // slight hipward tilt protects shoulder (scapular plane)
-      const flyR = 0.548;
+      const elevDeg = lerp(94, 8, d); // 94° = converged over sternum (~30cm apart), 8° = wide safe stretch
+      const yawDeg = lerp(-8, -14, d); // slight hipward tilt protects anterior shoulder capsule
+      const flyR = 0.514;
       const elevRad = (elevDeg * Math.PI) / 180;
       const yawRad = (yawDeg * Math.PI) / 180;
       const horiz = Math.cos(elevRad) * flyR;
@@ -1015,8 +1034,10 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
           shoulders.right.z + Math.cos(yawRad) * horiz
         ),
       };
-      // Pole pushes elbows gently downward toward bench/hips to keep palms facing inward
-      const arms = solveSymmetricArms(shoulders, wristsT, v3(-0.78, -0.52, -0.25), v3(-0.78, -0.52, 0.25));
+      // Pole bows elbows outward laterally at top ("hug a barrel") and downward toward floor at bottom
+      const poleL = norm(lerpVec(v3(-0.30, -0.35, -0.89), v3(-0.36, -0.88, -0.30), d));
+      const poleR = norm(lerpVec(v3(-0.30, -0.35, 0.89), v3(-0.36, -0.88, 0.30), d));
+      const arms = solveSymmetricArms(shoulders, wristsT, poleL, poleR);
       const shAng = jointAngleDeg(v3(shoulders.right.x, shoulders.right.y, 0), shoulders.right, arms.elbows.right);
 
       return finalize(
@@ -1206,25 +1227,29 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       : (() => {
           let wristsT: BilateralPair;
           if (isInclineFly) {
-            // 30° Incline Dumbbell Chest Fly: constant soft elbow bend (~18°, flyR = 0.548m)
-            // sweeping from converged overhead above upper chest down into a deep clavicular stretch
-            const elevDeg = lerp(74, 12, d);
+            // 30° Incline Dumbbell Chest Fly: exact constant soft elbow bend (~129° / ~51° flexion, flyR = 0.514m)
+            // Normalized spherical direction keeps ||wrist - shoulder|| strictly constant across the full arc.
+            const elevDeg = lerp(92, 10, d);
             const elevRad = (elevDeg * Math.PI) / 180;
-            const flyR = 0.548;
-            const outLen = Math.sin(elevRad) * flyR;
-            const latLen = Math.cos(elevRad) * flyR;
+            const flyR = 0.514;
             const chestOut = v3(0.50, 0.866, 0);
             const torsoDown = v3(0.866, -0.50, 0);
-            const hipShift = lerp(0.02, 0.09, d);
+            const hipTilt = lerp(0.04, 0.16, d);
+            const dirL = norm(
+              add(
+                add(scale(chestOut, Math.sin(elevRad)), scale(torsoDown, hipTilt)),
+                v3(0, 0, -Math.cos(elevRad))
+              )
+            );
+            const dirR = norm(
+              add(
+                add(scale(chestOut, Math.sin(elevRad)), scale(torsoDown, hipTilt)),
+                v3(0, 0, Math.cos(elevRad))
+              )
+            );
             wristsT = {
-              left: add(
-                add(torso.shoulders.left, scale(chestOut, outLen)),
-                add(scale(torsoDown, hipShift), v3(0, 0, -latLen))
-              ),
-              right: add(
-                add(torso.shoulders.right, scale(chestOut, outLen)),
-                add(scale(torsoDown, hipShift), v3(0, 0, latLen))
-              ),
+              left: add(torso.shoulders.left, scale(dirL, flyR)),
+              right: add(torso.shoulders.right, scale(dirR, flyR)),
             };
           } else {
             // Touching upper-mid chest with 35°-42° elbow tuck relative to torso keeps shoulders safe and forearms vertical!
@@ -1252,20 +1277,20 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
               ),
             };
           }
-          // Textbook 30°-45° humeral abduction relative to torso (~37°-40°)
+          // Textbook 30°-45° humeral abduction relative to torso (~37°-40°); incline fly bows elbows outward/downward
           const poleL = isInclineMachine
             ? v3(0.28, -0.76, -0.58)
             : isChestMachine
               ? v3(-0.28, -0.82, -0.50)
               : isInclineFly
-                ? v3(0.45, -0.78, -0.42)
+                ? norm(lerpVec(v3(0.28, -0.35, -0.89), v3(0.42, -0.84, -0.34), d))
                 : v3(0.64, -0.50, -0.58);
           const poleR = isInclineMachine
             ? v3(0.28, -0.76, 0.58)
             : isChestMachine
               ? v3(-0.28, -0.82, 0.50)
               : isInclineFly
-                ? v3(0.45, -0.78, 0.42)
+                ? norm(lerpVec(v3(0.28, -0.35, 0.89), v3(0.42, -0.84, 0.34), d))
                 : v3(0.64, -0.50, 0.58);
           return solveSymmetricArms(torso.shoulders, wristsT, poleL, poleR);
         })();
@@ -1348,17 +1373,17 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const ankles = pair(0.32, 0.06, 0.17);
     const legs = solveSymmetricLegs(torso.hips, ankles, v3(1, 0.35, 0), 0);
 
-    // True horizontal adduction arc at shoulder height, elbows locked softly (~18°-20° bend)
-    const yawDeg = lerp(8, 76, d);
+    // True horizontal adduction arc at shoulder height, elbows locked softly (~129° / ~51° flexion)
+    const yawDeg = lerp(8, 94, d);
     const wristsT: BilateralPair = {
-      left: solveFlyArcWrist(torso.shoulders.left, -1, yawDeg, -4, 0.546),
-      right: solveFlyArcWrist(torso.shoulders.right, 1, yawDeg, -4, 0.546),
+      left: solveFlyArcWrist(torso.shoulders.left, -1, yawDeg, -4, 0.514),
+      right: solveFlyArcWrist(torso.shoulders.right, 1, yawDeg, -4, 0.514),
     };
     const arms = solveSymmetricArms(
       torso.shoulders,
       wristsT,
-      v3(-0.22, -0.35, -0.9),
-      v3(-0.22, -0.35, 0.9)
+      v3(-0.24, -0.32, -0.92),
+      v3(-0.24, -0.32, 0.92)
     );
     const shAng = jointAngleDeg(torso.shoulders.left, torso.shoulders.right, arms.elbows.right);
 
@@ -1472,17 +1497,17 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     // Mid-Cable   (1.24m):  +2° ->  -2° (mid sternocostal pec)
     // Low-to-High (0.34m): -34° -> +18° (upper clavicular pec)
     const pulleyY = isLowFly ? 0.34 : isMidFly ? 1.24 : 1.78;
-    const yawDeg = isLowFly ? lerp(14, 78, d) : isMidFly ? lerp(8, 78, d) : lerp(10, 79, d);
+    const yawDeg = isLowFly ? lerp(12, 96, d) : isMidFly ? lerp(8, 98, d) : lerp(10, 98, d);
     const pitchDeg = isLowFly ? lerp(-34, 18, d) : isMidFly ? lerp(2, -2, d) : lerp(24, -18, d);
     const wristsT: BilateralPair = {
-      left: solveFlyArcWrist(torso.shoulders.left, -1, yawDeg, pitchDeg, 0.548),
-      right: solveFlyArcWrist(torso.shoulders.right, 1, yawDeg, pitchDeg, 0.548),
+      left: solveFlyArcWrist(torso.shoulders.left, -1, yawDeg, pitchDeg, 0.514),
+      right: solveFlyArcWrist(torso.shoulders.right, 1, yawDeg, pitchDeg, 0.514),
     };
     const arms = solveSymmetricArms(
       torso.shoulders,
       wristsT,
-      isLowFly ? v3(-0.28, -0.58, -0.76) : v3(-0.22, -0.20, -0.94),
-      isLowFly ? v3(-0.28, -0.58, 0.76) : v3(-0.22, -0.20, 0.94)
+      isLowFly ? v3(-0.26, -0.58, -0.77) : v3(-0.24, -0.22, -0.94),
+      isLowFly ? v3(-0.26, -0.58, 0.77) : v3(-0.24, -0.22, 0.94)
     );
     const shAng = jointAngleDeg(torso.shoulders.left, torso.shoulders.right, arms.elbows.right);
 
@@ -2554,7 +2579,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const elevRad = (elevDeg * Math.PI) / 180;
     const yawDeg = lerp(8, -22, d);
     const yawRad = (yawDeg * Math.PI) / 180;
-    const flyR = 0.542;
+    const flyR = 0.520;
     const horiz = Math.cos(elevRad) * flyR;
     const wristsT: BilateralPair = {
       left: v3(
@@ -2722,11 +2747,11 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
         lerp(0.08, 0.34, d)
       );
     } else {
-      // Reverse Pec Deck & Rear Delt Cable Cross Fly: TRUE constant-bend horizontal abduction arc!
-      const yawDeg = lerp(80, 6, d);
+      // Reverse Pec Deck & Rear Delt Cable Cross Fly: TRUE constant-bend horizontal abduction arc (~132° elbow)!
+      const yawDeg = lerp(82, 6, d);
       wristsT = {
-        left: solveFlyArcWrist(torso.shoulders.left, -1, yawDeg, -4, 0.546),
-        right: solveFlyArcWrist(torso.shoulders.right, 1, yawDeg, -4, 0.546),
+        left: solveFlyArcWrist(torso.shoulders.left, -1, yawDeg, -4, 0.520),
+        right: solveFlyArcWrist(torso.shoulders.right, 1, yawDeg, -4, 0.520),
       };
     }
 
@@ -12047,6 +12072,178 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       },
       'hip',
       hipAng
+    );
+  }
+
+  // =========================================================================
+  // 27. STATIONARY BIKE (CYCLETTE) — CONTINUOUS 360° CYCLIC PEDALING
+  // =========================================================================
+  if (arch === 'ex_cyclette_cardio') {
+    stretchFactor = 0.45;
+    stretchAtHalf = false;
+    const seatPos = v3(-0.22, 0.90, 0);
+    const pelvis = v3(-0.22, 0.94, 0);
+    const torso = buildUprightTorso(pelvis, 28, -10);
+
+    const crankCenter = v3(0.08, 0.34, 0);
+    const crankR = 0.165;
+    const pedalZ = 0.165;
+    const theta = ((p % 1) + 1) % 1 * Math.PI * 2;
+
+    // Forward clockwise pedaling viewed from right (+Z), left & right 180° opposite
+    const rightPedal = v3(
+      crankCenter.x + Math.cos(theta) * crankR,
+      crankCenter.y - Math.sin(theta) * crankR,
+      pedalZ
+    );
+    const leftPedal = v3(
+      crankCenter.x - Math.cos(theta) * crankR,
+      crankCenter.y + Math.sin(theta) * crankR,
+      -pedalZ
+    );
+
+    const ankleL = v3(leftPedal.x - 0.045, leftPedal.y + 0.055, leftPedal.z);
+    const ankleR = v3(rightPedal.x - 0.045, rightPedal.y + 0.055, rightPedal.z);
+    const legL = solveIK3D(torso.hips.left, ankleL, SEG.thigh, SEG.shin, v3(1, 0.25, -0.08));
+    const legR = solveIK3D(torso.hips.right, ankleR, SEG.thigh, SEG.shin, v3(1, 0.25, 0.08));
+
+    const footHeels: BilateralPair = {
+      left: v3(legL.end.x - 0.04, legL.end.y - 0.045, legL.end.z),
+      right: v3(legR.end.x - 0.04, legR.end.y - 0.045, legR.end.z),
+    };
+    const footToes: BilateralPair = {
+      left: v3(legL.end.x + 0.115, legL.end.y - 0.048, legL.end.z),
+      right: v3(legR.end.x + 0.115, legR.end.y - 0.048, legR.end.z),
+    };
+
+    const handleLeft = v3(0.41, 1.09, -0.22);
+    const handleRight = v3(0.41, 1.09, 0.22);
+    const arms = solveSymmetricArms(
+      torso.shoulders,
+      { left: handleLeft, right: handleRight },
+      v3(-0.22, -0.88, -0.42),
+      v3(-0.22, -0.88, 0.42)
+    );
+    const kneeAng = jointAngleDeg(torso.hips.right, legR.mid, legR.end);
+
+    return finalize(
+      {
+        orientation: 'upright',
+        pelvisCenter: pelvis,
+        neckBase: torso.neckBase,
+        head: torso.head,
+        lumbarCurveOffsetM: -0.01,
+        thoracicCurveOffsetM: 0.015,
+        shoulders: torso.shoulders,
+        elbows: arms.elbows,
+        wrists: arms.wrists,
+        hips: torso.hips,
+        knees: { left: legL.mid, right: legR.mid },
+        ankles: { left: legL.end, right: legR.end },
+        footHeels,
+        footToes,
+        palmDir: v3(0, -1, 0),
+        apparatus: {
+          machine: {
+            kind: 'stationary_bike',
+            seatPos,
+            crankCenter,
+            leftPedal,
+            rightPedal,
+            handleLeft,
+            handleRight,
+            crankAngleRad: theta,
+          },
+        },
+        cameraTarget: v3(0.08, 0.86, 0),
+        cameraDist: 2.7,
+      },
+      'knee',
+      kneeAng
+    );
+  }
+
+  // =========================================================================
+  // 28. TREADMILL (TAPPETO) — CONTINUOUS CYCLIC RUNNING / BRISK JOG GAIT
+  // =========================================================================
+  if (arch === 'ex_tappeto_cardio') {
+    stretchFactor = 0.45;
+    stretchAtHalf = false;
+    const deckTopY = 0.16;
+    const phase01 = ((p % 1) + 1) % 1;
+    const theta = phase01 * Math.PI * 2;
+    const bobY = Math.abs(Math.sin(theta)) * 0.032;
+    const pelvis = v3(-0.04, deckTopY + 0.76 + bobY, 0);
+    const torso = buildUprightTorso(pelvis, 9, -4);
+
+    const strideHalf = 0.25;
+    const evalFoot = (phi: number, z: number) => {
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const x = pelvis.x + cosP * strideHalf;
+      // sinP >= 0: stance phase gliding backward along belt; sinP < 0: airborne forward swing!
+      const liftY = sinP < 0 ? -sinP * 0.16 : 0;
+      const ankleY = deckTopY + 0.055 + liftY;
+      const toePitch = sinP < 0 ? -12 * (-sinP) : cosP > 0 ? 10 * cosP : -14 * (-cosP);
+      const rad = (toePitch * Math.PI) / 180;
+      const ankle = v3(x, ankleY, z);
+      const heel = v3(x - 0.045, Math.max(deckTopY + 0.008, ankleY - 0.048 - Math.sin(rad) * 0.035), z);
+      const toe = v3(x + 0.115 * Math.cos(rad), Math.max(deckTopY + 0.008, ankleY - 0.048 + Math.sin(rad) * 0.10), z);
+      return { ankle, heel, toe };
+    };
+
+    const footR = evalFoot(theta, 0.115);
+    const footL = evalFoot(theta + Math.PI, -0.115);
+    const legL = solveIK3D(torso.hips.left, footL.ankle, SEG.thigh, SEG.shin, v3(1, 0.18, -0.04));
+    const legR = solveIK3D(torso.hips.right, footR.ankle, SEG.thigh, SEG.shin, v3(1, 0.18, 0.04));
+
+    // Natural contralateral running arm swing (~90° bent elbows)
+    const swingR = -Math.cos(theta);
+    const swingL = Math.cos(theta);
+    const wrR = v3(
+      torso.shoulders.right.x + 0.19 + swingR * 0.15,
+      torso.shoulders.right.y - 0.24 + Math.max(0, swingR) * 0.07,
+      0.21
+    );
+    const wrL = v3(
+      torso.shoulders.left.x + 0.19 + swingL * 0.15,
+      torso.shoulders.left.y - 0.24 + Math.max(0, swingL) * 0.07,
+      -0.21
+    );
+    const armL = solveIK3D(torso.shoulders.left, wrL, SEG.upperArm, SEG.forearm, v3(-0.72, -0.65, -0.22));
+    const armR = solveIK3D(torso.shoulders.right, wrR, SEG.upperArm, SEG.forearm, v3(-0.72, -0.65, 0.22));
+    const kneeAng = jointAngleDeg(torso.hips.right, legR.mid, legR.end);
+
+    return finalize(
+      {
+        orientation: 'upright',
+        pelvisCenter: pelvis,
+        neckBase: torso.neckBase,
+        head: torso.head,
+        lumbarCurveOffsetM: -0.008,
+        thoracicCurveOffsetM: -0.004,
+        shoulders: torso.shoulders,
+        elbows: { left: armL.mid, right: armR.mid },
+        wrists: { left: armL.end, right: armR.end },
+        hips: torso.hips,
+        knees: { left: legL.mid, right: legR.mid },
+        ankles: { left: legL.end, right: legR.end },
+        footHeels: { left: footL.heel, right: footR.heel },
+        footToes: { left: footL.toe, right: footR.toe },
+        palmDir: v3(0, 0, -1),
+        apparatus: {
+          machine: {
+            kind: 'treadmill',
+            beltCenterX: 0.0,
+            deckTopY,
+            beltPhase01: phase01,
+          },
+        },
+        cameraTarget: v3(0.08, 0.96, 0),
+        cameraDist: 3.0,
+      },
+      'knee',
+      kneeAng
     );
   }
 

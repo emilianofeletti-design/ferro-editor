@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { preloadAnatomyAtlas } from './anatomy/anatomyAtlas3d';
 import {
   bumpVersionString,
@@ -11,10 +11,6 @@ import {
 } from './core/catalogStore';
 import { getDefaultOverridesForExercise } from './core/defaultMultiPointCurves';
 import { isOverrideModified } from './core/motionEditorEngine';
-import { BiomechanicalEditorView } from './editor/BiomechanicalEditorView';
-import { ExportStudioView } from './exporters/ExportStudioView';
-import { OpenSourceView } from './gallery/OpenSourceView';
-import { PublicGalleryView } from './gallery/PublicGalleryView';
 import type { EquipmentType } from './types/gym';
 import {
   DEFAULT_ANATOMY_CONFIG,
@@ -25,8 +21,23 @@ import {
   type MotionOverrideSpec,
   type StudioTab,
 } from './types/motion';
-import { QualityControlView } from './validation/QualityControlView';
 import { MotionViewport3D } from './player/MotionViewport3D';
+
+const BiomechanicalEditorView = lazy(() =>
+  import('./editor/BiomechanicalEditorView').then((m) => ({ default: m.BiomechanicalEditorView }))
+);
+const ExportStudioView = lazy(() =>
+  import('./exporters/ExportStudioView').then((m) => ({ default: m.ExportStudioView }))
+);
+const OpenSourceView = lazy(() =>
+  import('./gallery/OpenSourceView').then((m) => ({ default: m.OpenSourceView }))
+);
+const PublicGalleryView = lazy(() =>
+  import('./gallery/PublicGalleryView').then((m) => ({ default: m.PublicGalleryView }))
+);
+const QualityControlView = lazy(() =>
+  import('./validation/QualityControlView').then((m) => ({ default: m.QualityControlView }))
+);
 
 const NAV_ITEMS: { id: StudioTab; label: string }[] = [
   { id: 'gallery', label: 'Catalogo' },
@@ -42,6 +53,7 @@ export default function App() {
     []
   );
   const isEmbedMode = urlParams?.get('embed') === '1';
+  const isCaptureMode = urlParams?.get('capture') === '1';
   const embedControlsMinimal = urlParams?.get('controls') === 'minimal';
   const embedRequestedId = urlParams?.get('exercise')?.trim() || '';
   const embedSourceLocal = urlParams?.get('source') === 'local';
@@ -53,11 +65,12 @@ export default function App() {
   const [draftOverridesById, setDraftOverridesById] = useState<Record<string, MotionOverrideSpec>>({});
   const [activeTab, setActiveTab] = useState<StudioTab>('editor');
   const [activeId, setActiveId] = useState<string>(() => embedRequestedId || '1');
+  const [embedActiveId, setEmbedActiveId] = useState<string>(() => embedRequestedId);
   const [anatomy, setAnatomy] = useState<AnatomyConfig>(() =>
     isEmbedMode ? { ...DEFAULT_ANATOMY_CONFIG } : loadAnatomyConfig()
   );
   const [timelineU, setTimelineU] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(!isCaptureMode);
 
   const records = useMemo(
     () =>
@@ -92,11 +105,25 @@ export default function App() {
   }, [anatomy, isEmbedMode]);
 
   const embedRecord = useMemo(() => {
-    if (!isEmbedMode || !embedRequestedId) return null;
-    const found = records.find((r) => r.exercise.id === embedRequestedId) ?? null;
+    if (!isEmbedMode || !embedActiveId) return null;
+    const found = records.find((r) => r.exercise.id === embedActiveId) ?? null;
     if (!found || found.exercise.embedAvailable === false) return null;
     return found;
-  }, [isEmbedMode, embedRequestedId, records]);
+  }, [isEmbedMode, embedActiveId, records]);
+
+  // Allow headless Playwright media builder to hot-swap exercises without reloading the 3D atlas
+  useEffect(() => {
+    if (!isEmbedMode || !isCaptureMode || typeof window === 'undefined') return;
+    window.__ferroSelectExercise = (id: string) => {
+      const exists = records.some((r) => r.exercise.id === id && r.exercise.embedAvailable !== false);
+      if (!exists) return false;
+      setEmbedActiveId(id);
+      return true;
+    };
+    return () => {
+      delete window.__ferroSelectExercise;
+    };
+  }, [isEmbedMode, isCaptureMode, records]);
 
   // Notify parent GymEngine host iframe about embed readiness or missing/unavailable exercise
   useEffect(() => {
@@ -105,7 +132,7 @@ export default function App() {
       window.parent.postMessage(
         {
           type: 'ferro:not_found',
-          exerciseId: embedRequestedId,
+          exerciseId: embedActiveId,
         },
         '*'
       );
@@ -120,7 +147,7 @@ export default function App() {
       },
       '*'
     );
-  }, [isEmbedMode, embedRecord, embedRequestedId]);
+  }, [isEmbedMode, embedRecord, embedActiveId]);
 
   const activeRecord = useMemo(
     () => records.find((r) => r.exercise.id === activeId) ?? records[0],
@@ -370,20 +397,24 @@ export default function App() {
             timelineU={timelineU}
             showTrajectory={false}
             highlightedGroup={null}
+            isEmbed
+            captureMode={isCaptureMode}
           />
         </div>
-        <div
-          className={`border-t border-white/[0.08] bg-[#0B0F17] flex items-center justify-between gap-2 ${
-            embedControlsMinimal ? 'px-2.5 py-1 text-[10px]' : 'px-3 py-1.5 text-[11px]'
-          }`}
-        >
-          <span className="font-medium text-slate-200 truncate">
-            {embedRecord.exercise.name}
-          </span>
-          <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">
-            BodyParts3D · CC BY-SA 2.1
-          </span>
-        </div>
+        {!isCaptureMode && (
+          <div
+            className={`border-t border-white/[0.08] bg-[#0B0F17] flex items-center justify-between gap-2 ${
+              embedControlsMinimal ? 'px-2.5 py-1 text-[10px]' : 'px-3 py-1.5 text-[11px]'
+            }`}
+          >
+            <span className="font-medium text-slate-200 truncate">
+              {embedRecord.exercise.name}
+            </span>
+            <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">
+              BodyParts3D · CC BY-SA 2.1
+            </span>
+          </div>
+        )}
       </div>
     );
   }
@@ -442,78 +473,86 @@ export default function App() {
 
       {/* Active Workspace */}
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {activeTab === 'editor' && activeRecord && (
-          <BiomechanicalEditorView
-            record={activeRecord}
-            allRecords={records}
-            anatomy={anatomy}
-            timelineU={timelineU}
-            playing={playing}
-            onSelectRecord={handleSelectRecord}
-            onUpdateOverrides={handleUpdateOverrides}
-            onResetOverrides={handleResetOverrides}
-            hasUnsavedChanges={hasUnsavedChanges}
-            onSaveChanges={handleSaveActiveDraft}
-            onDiscardChanges={handleDiscardActiveDraft}
-            onUpdateAnatomy={setAnatomy}
-            onCreateVariant={handleCreateVariant}
-            onDeleteVariant={handleDeleteVariant}
-            onTimelineChange={setTimelineU}
-            onPlayingChange={setPlaying}
-            onNavigateToQuality={() => setActiveTab('quality')}
-            onNavigateToExport={() => setActiveTab('export')}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center bg-[#090C12] text-xs text-slate-400">
+              Caricamento modulo Studio…
+            </div>
+          }
+        >
+          {activeTab === 'editor' && activeRecord && (
+            <BiomechanicalEditorView
+              record={activeRecord}
+              allRecords={records}
+              anatomy={anatomy}
+              timelineU={timelineU}
+              playing={playing}
+              onSelectRecord={handleSelectRecord}
+              onUpdateOverrides={handleUpdateOverrides}
+              onResetOverrides={handleResetOverrides}
+              hasUnsavedChanges={hasUnsavedChanges}
+              onSaveChanges={handleSaveActiveDraft}
+              onDiscardChanges={handleDiscardActiveDraft}
+              onUpdateAnatomy={setAnatomy}
+              onCreateVariant={handleCreateVariant}
+              onDeleteVariant={handleDeleteVariant}
+              onTimelineChange={setTimelineU}
+              onPlayingChange={setPlaying}
+              onNavigateToQuality={() => setActiveTab('quality')}
+              onNavigateToExport={() => setActiveTab('export')}
+            />
+          )}
 
-        {activeTab === 'gallery' && activeRecord && (
-          <PublicGalleryView
-            records={records}
-            activeRecord={activeRecord}
-            anatomy={anatomy}
-            onSelectRecord={handleSelectRecord}
-            onOpenInEditor={(id) => {
-              handleSelectRecord(id);
-              setActiveTab('editor');
-            }}
-            onOpenInExport={(id) => {
-              handleSelectRecord(id);
-              setActiveTab('export');
-            }}
-            onPurgeDraftVariants={handlePurgeDraftVariants}
-          />
-        )}
+          {activeTab === 'gallery' && activeRecord && (
+            <PublicGalleryView
+              records={records}
+              activeRecord={activeRecord}
+              anatomy={anatomy}
+              onSelectRecord={handleSelectRecord}
+              onOpenInEditor={(id) => {
+                handleSelectRecord(id);
+                setActiveTab('editor');
+              }}
+              onOpenInExport={(id) => {
+                handleSelectRecord(id);
+                setActiveTab('export');
+              }}
+              onPurgeDraftVariants={handlePurgeDraftVariants}
+            />
+          )}
 
-        {activeTab === 'quality' && activeRecord && (
-          <QualityControlView
-            records={records}
-            activeRecord={activeRecord}
-            anatomy={anatomy}
-            onSelectRecord={handleSelectRecord}
-            onUpdateRecordQA={handleUpdateRecordQA}
-            onBatchAuditComplete={handleBatchAuditComplete}
-            onInspectFrameInEditor={handleInspectFrameInEditor}
-          />
-        )}
+          {activeTab === 'quality' && activeRecord && (
+            <QualityControlView
+              records={records}
+              activeRecord={activeRecord}
+              anatomy={anatomy}
+              onSelectRecord={handleSelectRecord}
+              onUpdateRecordQA={handleUpdateRecordQA}
+              onBatchAuditComplete={handleBatchAuditComplete}
+              onInspectFrameInEditor={handleInspectFrameInEditor}
+            />
+          )}
 
-        {activeTab === 'export' && activeRecord && (
-          <ExportStudioView
-            records={records}
-            activeRecord={activeRecord}
-            anatomy={anatomy}
-            onMarkExportedHashes={handleMarkExportedHashes}
-          />
-        )}
+          {activeTab === 'export' && activeRecord && (
+            <ExportStudioView
+              records={records}
+              activeRecord={activeRecord}
+              anatomy={anatomy}
+              onMarkExportedHashes={handleMarkExportedHashes}
+            />
+          )}
 
-        {activeTab === 'opensource' && (
-          <OpenSourceView
-            records={savedRecords}
-            onImportCatalog={handleImportCatalog}
-            onInspectExercise={(id) => {
-              handleSelectRecord(id);
-              setActiveTab('editor');
-            }}
-          />
-        )}
+          {activeTab === 'opensource' && (
+            <OpenSourceView
+              records={savedRecords}
+              onImportCatalog={handleImportCatalog}
+              onInspectExercise={(id) => {
+                handleSelectRecord(id);
+                setActiveTab('editor');
+              }}
+            />
+          )}
+        </Suspense>
       </main>
     </div>
   );
