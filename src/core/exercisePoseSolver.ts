@@ -429,6 +429,72 @@ function solveSymmetricArms(
 }
 
 /**
+ * Exact analytical Lat Pulldown arm solver that guarantees the forearm remains
+ * strictly perpendicular to the ground (vertical: elbow.x === wrist.x && elbow.z === wrist.z)
+ * throughout the entire repetition while preserving exact upper-arm and forearm lengths.
+ */
+function solveVerticalForearmLatArm(
+  shoulder: Vec3,
+  gripZ: number,
+  wristY: number
+): { elbow: Vec3; wrist: Vec3 } {
+  const dz = gripZ - shoulder.z;
+  const maxReachSq = Math.max(0.0025, SEG.upperArm * SEG.upperArm - dz * dz);
+  // Keep forearm/bar comfortably anterior to face & torso so the pull path clears head and chin cleanly
+  const minDx = 0.14;
+  const maxDy = Math.sqrt(Math.max(0.0004, maxReachSq - minDx * minDx));
+  const dy = clamp(wristY - SEG.forearm - shoulder.y, -maxDy, maxDy);
+  const dx = Math.sqrt(Math.max(0.0004, maxReachSq - dy * dy));
+  const elbow = v3(shoulder.x + dx, shoulder.y + dy, gripZ);
+  const wrist = v3(elbow.x, elbow.y + SEG.forearm, gripZ);
+  return { elbow, wrist };
+}
+
+function solveVerticalForearmLatPair(
+  shoulders: BilateralPair,
+  gripHalfZ: number,
+  wristY: number
+) {
+  const l = solveVerticalForearmLatArm(shoulders.left, -gripHalfZ, wristY);
+  const r = solveVerticalForearmLatArm(shoulders.right, gripHalfZ, wristY);
+  return {
+    elbows: { left: l.elbow, right: r.elbow },
+    wrists: { left: l.wrist, right: r.wrist },
+  };
+}
+
+/**
+ * Pure analytical vertical-forearm FK solver for dumbbell presses (flat, incline, decline,
+ * floor, shoulder/overhead, Arnold):
+ * Guarantees the dumbbell (wrist) stays strictly on the vertical line directly above the elbow
+ * (wrist.x === elbow.x && wrist.z === elbow.z, wrist.y === elbow.y + SEG.forearm) throughout
+ * the entire movement including lockout ("fase di chiusura").
+ */
+function solveVerticalForearmPressArm(
+  shoulder: Vec3,
+  humerusDir: Vec3
+): { elbow: Vec3; wrist: Vec3 } {
+  const u = norm(humerusDir);
+  const elbow = add(shoulder, scale(u, SEG.upperArm));
+  const wrist = v3(elbow.x, elbow.y + SEG.forearm, elbow.z);
+  return { elbow, wrist };
+}
+
+function solveVerticalForearmPressPair(
+  shoulders: BilateralPair,
+  rightHumerusDir: Vec3
+) {
+  const uR = norm(rightHumerusDir);
+  const uL = v3(uR.x, uR.y, -uR.z);
+  const l = solveVerticalForearmPressArm(shoulders.left, uL);
+  const r = solveVerticalForearmPressArm(shoulders.right, uR);
+  return {
+    elbows: { left: l.elbow, right: r.elbow },
+    wrists: { left: l.wrist, right: r.wrist },
+  };
+}
+
+/**
  * Constant-radius spherical arc target relative to a shoulder socket.
  * Keeps ||wrist - shoulder|| strictly fixed so IK maintains a TRUE locked soft elbow bend (~15°-22°)
  * throughout every fly exercise (NO press collapsing!).
@@ -987,15 +1053,22 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       stretchAtHalf = true;
       const isClose = arch === 'ex_panca_presa_stretta_bil';
       const isDb = arch === 'ex_panca_piana_man';
-      // J-curve bar path: starts over shoulders, lowers toward mid-lower sternum (-X toward hips)
-      const barY = lerp(benchY + 0.65, benchY + (isDb ? 0.24 : 0.27), d);
+      // J-curve bar path on barbell; strictly vertical forearm stacking over elbows throughout on dumbbells!
+      const barY = lerp(benchY + 0.65, benchY + 0.27, d);
       const barX = lerp(shoulders.left.x - 0.03, shoulders.left.x - (isClose ? 0.19 : 0.17), d);
-      const gripHalfZ = isClose ? 0.21 : isDb ? lerp(0.22, 0.30, d) : 0.32;
-      const wristsT = pair(barX, barY, gripHalfZ);
-      // Textbook 30°-45° humeral abduction relative to torso (~31° close-grip, ~36°-38° bench/DB)
-      const poleL = isClose ? v3(-0.79, -0.34, -0.51) : v3(-0.75, -0.34, -0.56);
-      const poleR = isClose ? v3(-0.79, -0.34, 0.51) : v3(-0.75, -0.34, 0.56);
-      const arms = solveSymmetricArms(shoulders, wristsT, poleL, poleR);
+      const arms = isDb
+        ? solveVerticalForearmPressPair(
+            shoulders,
+            lerpVec(norm(v3(-0.14, 0.99, -0.02)), norm(v3(-0.62, -0.22, 0.75)), d)
+          )
+        : (() => {
+            const gripHalfZ = isClose ? 0.21 : 0.32;
+            const wristsT = pair(barX, barY, gripHalfZ);
+            // Textbook 30°-45° humeral abduction relative to torso (~31° close-grip, ~36°-38° bench)
+            const poleL = isClose ? v3(-0.79, -0.34, -0.51) : v3(-0.75, -0.34, -0.56);
+            const poleR = isClose ? v3(-0.79, -0.34, 0.51) : v3(-0.75, -0.34, 0.56);
+            return solveSymmetricArms(shoulders, wristsT, poleL, poleR);
+          })();
       const elbowAng = jointAngleDeg(shoulders.right, arms.elbows.right, arms.wrists.right);
       const shAng = jointAngleDeg(hips.right, shoulders.right, arms.elbows.right);
 
@@ -1123,71 +1196,79 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const ankles = pair(0.38, 0.06, 0.17);
     const legs = solveSymmetricLegs(torso.hips, ankles, v3(1, 0.35, 0), 0);
 
+    const isDbIncline = arch === 'ex_spinte_inclinata_man';
     // On 60° recline, torso hipward vector is (+0.866, -0.5, 0), chest outward is (+0.5, +0.866, 0).
-    let wristsT: BilateralPair;
-    if (isInclineFly) {
-      // 30° Incline Dumbbell Chest Fly: constant soft elbow bend (~18°, flyR = 0.548m)
-      // sweeping from converged overhead above upper chest down into a deep clavicular stretch
-      const elevDeg = lerp(74, 12, d);
-      const elevRad = (elevDeg * Math.PI) / 180;
-      const flyR = 0.548;
-      const outLen = Math.sin(elevRad) * flyR;
-      const latLen = Math.cos(elevRad) * flyR;
-      const chestOut = v3(0.50, 0.866, 0);
-      const torsoDown = v3(0.866, -0.50, 0);
-      const hipShift = lerp(0.02, 0.09, d);
-      wristsT = {
-        left: add(
-          add(torso.shoulders.left, scale(chestOut, outLen)),
-          add(scale(torsoDown, hipShift), v3(0, 0, -latLen))
-        ),
-        right: add(
-          add(torso.shoulders.right, scale(chestOut, outLen)),
-          add(scale(torsoDown, hipShift), v3(0, 0, latLen))
-        ),
-      };
-    } else {
-      // Touching upper-mid chest with 35°-42° elbow tuck relative to torso keeps shoulders safe and forearms vertical!
-      const startW = isInclineMachine
-        ? pair(torso.shoulders.left.x + 0.38, torso.shoulders.left.y + 0.32, 0.18)
-        : isChestMachine
-          ? pair(torso.shoulders.left.x + 0.50, torso.shoulders.left.y - 0.04, 0.16)
-          : pair(torso.shoulders.left.x + 0.06, torso.shoulders.left.y + 0.51, isBarIncline ? 0.34 : 0.22);
-      const endW = isInclineMachine
-        ? pair(torso.shoulders.left.x + 0.15, torso.shoulders.left.y - 0.05, 0.31)
-        : isChestMachine
-          ? pair(torso.shoulders.left.x + 0.14, torso.shoulders.left.y - 0.16, 0.30)
-          : pair(torso.shoulders.left.x + 0.19, torso.shoulders.left.y + 0.10, isBarIncline ? 0.32 : 0.30);
+    const arms = isDbIncline
+      ? solveVerticalForearmPressPair(
+          torso.shoulders,
+          lerpVec(norm(v3(0.22, 0.975, -0.02)), norm(v3(0.62, -0.32, 0.72)), d)
+        )
+      : (() => {
+          let wristsT: BilateralPair;
+          if (isInclineFly) {
+            // 30° Incline Dumbbell Chest Fly: constant soft elbow bend (~18°, flyR = 0.548m)
+            // sweeping from converged overhead above upper chest down into a deep clavicular stretch
+            const elevDeg = lerp(74, 12, d);
+            const elevRad = (elevDeg * Math.PI) / 180;
+            const flyR = 0.548;
+            const outLen = Math.sin(elevRad) * flyR;
+            const latLen = Math.cos(elevRad) * flyR;
+            const chestOut = v3(0.50, 0.866, 0);
+            const torsoDown = v3(0.866, -0.50, 0);
+            const hipShift = lerp(0.02, 0.09, d);
+            wristsT = {
+              left: add(
+                add(torso.shoulders.left, scale(chestOut, outLen)),
+                add(scale(torsoDown, hipShift), v3(0, 0, -latLen))
+              ),
+              right: add(
+                add(torso.shoulders.right, scale(chestOut, outLen)),
+                add(scale(torsoDown, hipShift), v3(0, 0, latLen))
+              ),
+            };
+          } else {
+            // Touching upper-mid chest with 35°-42° elbow tuck relative to torso keeps shoulders safe and forearms vertical!
+            const startW = isInclineMachine
+              ? pair(torso.shoulders.left.x + 0.38, torso.shoulders.left.y + 0.32, 0.18)
+              : isChestMachine
+                ? pair(torso.shoulders.left.x + 0.50, torso.shoulders.left.y - 0.04, 0.16)
+                : pair(torso.shoulders.left.x + 0.06, torso.shoulders.left.y + 0.51, 0.34);
+            const endW = isInclineMachine
+              ? pair(torso.shoulders.left.x + 0.15, torso.shoulders.left.y - 0.05, 0.31)
+              : isChestMachine
+                ? pair(torso.shoulders.left.x + 0.14, torso.shoulders.left.y - 0.16, 0.30)
+                : pair(torso.shoulders.left.x + 0.19, torso.shoulders.left.y + 0.10, 0.32);
 
-      wristsT = {
-        left: v3(
-          lerp(startW.left.x, endW.left.x, d),
-          lerp(startW.left.y, endW.left.y, d),
-          lerp(startW.left.z, endW.left.z, d)
-        ),
-        right: v3(
-          lerp(startW.right.x, endW.right.x, d),
-          lerp(startW.right.y, endW.right.y, d),
-          lerp(startW.right.z, endW.right.z, d)
-        ),
-      };
-    }
-    // Textbook 30°-45° humeral abduction relative to torso (~37°-40°)
-    const poleL = isInclineMachine
-      ? v3(0.28, -0.76, -0.58)
-      : isChestMachine
-        ? v3(-0.28, -0.82, -0.50)
-        : isInclineFly
-          ? v3(0.45, -0.78, -0.42)
-          : v3(0.64, -0.50, -0.58);
-    const poleR = isInclineMachine
-      ? v3(0.28, -0.76, 0.58)
-      : isChestMachine
-        ? v3(-0.28, -0.82, 0.50)
-        : isInclineFly
-          ? v3(0.45, -0.78, 0.42)
-          : v3(0.64, -0.50, 0.58);
-    const arms = solveSymmetricArms(torso.shoulders, wristsT, poleL, poleR);
+            wristsT = {
+              left: v3(
+                lerp(startW.left.x, endW.left.x, d),
+                lerp(startW.left.y, endW.left.y, d),
+                lerp(startW.left.z, endW.left.z, d)
+              ),
+              right: v3(
+                lerp(startW.right.x, endW.right.x, d),
+                lerp(startW.right.y, endW.right.y, d),
+                lerp(startW.right.z, endW.right.z, d)
+              ),
+            };
+          }
+          // Textbook 30°-45° humeral abduction relative to torso (~37°-40°)
+          const poleL = isInclineMachine
+            ? v3(0.28, -0.76, -0.58)
+            : isChestMachine
+              ? v3(-0.28, -0.82, -0.50)
+              : isInclineFly
+                ? v3(0.45, -0.78, -0.42)
+                : v3(0.64, -0.50, -0.58);
+          const poleR = isInclineMachine
+            ? v3(0.28, -0.76, 0.58)
+            : isChestMachine
+              ? v3(-0.28, -0.82, 0.50)
+              : isInclineFly
+                ? v3(0.45, -0.78, 0.42)
+                : v3(0.64, -0.50, 0.58);
+          return solveSymmetricArms(torso.shoulders, wristsT, poleL, poleR);
+        })();
     const elbowAng = jointAngleDeg(torso.shoulders.right, arms.elbows.right, arms.wrists.right);
     const shAng = jointAngleDeg(torso.hips.right, torso.shoulders.right, arms.elbows.right);
 
@@ -1703,33 +1784,36 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     arch === 'ex_pulley_presa_larga'
   ) {
     if (arch === 'ex_lat_machine_unilaterale') {
-      // Single-Arm High-Cable Lat Pulldown (Iliac Focus):
+      // Single-Arm Lat Pulldown:
       // Seated on commercial Lat Pulldown station with thighs locked under padded restraint roller,
-      // single D-handle clipped to overhead pulley, smooth snap-free iliac arc driving right elbow
-      // straight down beside the ribcage/hip while left palm braces solidly on top of the thigh pad!
+      // single D-handle clipped directly overhead, working forearm strictly vertical (perpendicular
+      // to the ground) from overhead stretch down to chin height while left palm braces on the thigh pad.
       stretchFactor = 1 - d;
       stretchAtHalf = false;
       const seatY = 0.48;
       const pelvis = v3(-0.10, seatY + 0.08, 0);
-      const torso = buildBenchTorso(pelvis, lerp(8, 16, d));
+      const torso = buildBenchTorso(pelvis, lerp(5, 15, d));
       const ankles = pair(0.26, 0.06, 0.16);
       const legs = solveSymmetricLegs(torso.hips, ankles, v3(1, 0.55, 0), 0, 0);
 
       const shR = torso.shoulders.right;
-      const rightTarget = v3(
-        lerp(shR.x + 0.16, shR.x + 0.19, d),
-        lerp(shR.y + 0.49, shR.y - 0.02, d),
-        lerp(0.17, 0.21, d)
-      );
+      const chinY = lerp(torso.neckBase.y, torso.head.y, 0.32);
+      const rightWristY = lerp(shR.y + 0.515, chinY, d);
+      const rightArm = solveVerticalForearmLatArm(shR, 0.20, rightWristY);
+
       // Stabilizing left palm rests cleanly on top of the padded thigh restraint roller
       const leftTarget = v3(legs.knees.left.x - 0.06, legs.knees.left.y + 0.185, -0.17);
-      const rightPole = v3(lerp(0.32, -0.06, d), -0.92, lerp(0.34, 0.38, d));
-      const arms = solveSymmetricArms(
-        torso.shoulders,
-        { left: leftTarget, right: rightTarget },
-        v3(-0.35, -0.60, -0.72),
-        rightPole
+      const leftArm = solveIK3D(
+        torso.shoulders.left,
+        leftTarget,
+        SEG.upperArm,
+        SEG.forearm,
+        v3(-0.35, -0.60, -0.72)
       );
+      const arms = {
+        elbows: { left: leftArm.mid, right: rightArm.elbow },
+        wrists: { left: leftArm.end, right: rightArm.wrist },
+      };
       const elbowAng = jointAngleDeg(torso.shoulders.right, arms.elbows.right, arms.wrists.right);
 
       return finalize(
@@ -1757,7 +1841,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
               kneePos: legs.knees.right,
               barLeft: arms.wrists.right,
               barRight: arms.wrists.right,
-              pulleyPos: v3(0.10, 2.22, 0.06),
+              pulleyPos: v3(0.05, 2.22, 0.20),
               handleStyle: 'single_d_handle',
             },
           },
@@ -1781,8 +1865,11 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchAtHalf = false;
     const seatY = 0.48;
     const pelvis = v3(-0.10, seatY + 0.08, 0);
-    // Evidence-based slight lean (10°-22° on lat, 8° forward -> 6° upright on seated cable row)
-    const torso = buildBenchTorso(pelvis, isLat ? lerp(10, 22, d) : lerp(-8, 6, d));
+    // Evidence-based slight lean (5°-17° on lat so cable stays vertical, 8° forward -> 6° upright on seated cable row)
+    const torso = buildBenchTorso(
+      pelvis,
+      isLat ? (isWideLat ? lerp(6, 17, d) : lerp(5, 16, d)) : lerp(-8, 6, d)
+    );
     // Soft ~25°-30° knee bend on seated row with sole aligned flush (exact 60° slope) against angled footplates!
     const ankles = pair(isLat ? 0.26 : 0.50, isLat ? 0.06 : 0.31, 0.16);
     const legs = solveSymmetricLegs(torso.hips, ankles, v3(1, 0.55, 0), 0, 0);
@@ -1790,58 +1877,43 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const rowToes = pair(0.515 + 0.19 * 0.50, 0.245 + 0.19 * 0.866, 0.16);
     const rowSoleMid = v3(0.5625, 0.3275, 0.16);
 
-    const wristsT = isLat
-      ? pair(
-          lerp(torso.shoulders.left.x + 0.12, torso.shoulders.left.x + (isWideLat ? 0.14 : 0.18), d),
-          lerp(torso.shoulders.left.y + 0.50, torso.shoulders.left.y - 0.04, d),
-          isWideLat ? 0.36 : isSupLat ? 0.21 : 0.16
-        )
-      : isWideRow
-        ? pair(
-            // Wide pronated row pulls higher toward lower sternum / xiphoid with flared ~50° elbows for mid-back
-            lerp(torso.shoulders.left.x + 0.50, torso.shoulders.left.x + 0.22, d),
-            lerp(pelvis.y + 0.32, pelvis.y + 0.28, d),
-            0.30
-          )
-        : isBiRow
-          ? pair(
-              // Pull handle low toward lower abdomen / iliac crest to keep elbow ~90°-100° (minimal biceps, maximal lats!)
-              lerp(torso.shoulders.left.x + 0.51, torso.shoulders.left.x + 0.24, d),
-              lerp(pelvis.y + 0.18, pelvis.y + 0.14, d),
-              0.10
-            )
-          : {
-              left: v3(
-                lerp(torso.shoulders.left.x + 0.51, torso.shoulders.left.x + 0.23, d),
-                lerp(pelvis.y + 0.18, pelvis.y + 0.14, d),
-                -0.16
-              ),
-              right: v3(torso.shoulders.right.x + 0.20, pelvis.y + 0.11, 0.20),
-            };
-    const arms = solveSymmetricArms(
-      torso.shoulders,
-      wristsT,
-      isLat
-        ? isWideLat
-          ? v3(0.45, -0.5, -0.75)
-          : isSupLat
-            ? v3(0.55, -0.82, -0.12)
-            : v3(0.42, -0.88, -0.14)
-        : isWideRow
-          ? v3(-0.62, -0.18, -0.76)
-          : v3(-0.92, -0.34, -0.22),
-      isLat
-        ? isWideLat
-          ? v3(0.45, -0.5, 0.75)
-          : isSupLat
-            ? v3(0.55, -0.82, 0.12)
-            : v3(0.42, -0.88, 0.14)
-        : isWideRow
-          ? v3(-0.62, -0.18, 0.76)
-          : isBiRow
-            ? v3(-0.92, -0.34, 0.22)
-            : v3(-0.3, -0.8, 0.4)
-    );
+    const arms = isLat
+      ? (() => {
+          const chinY = lerp(torso.neckBase.y, torso.head.y, isWideLat ? 0.34 : 0.32);
+          const topWristY = torso.shoulders.left.y + (isWideLat ? 0.485 : 0.515);
+          const gripHalfZ = isWideLat ? 0.33 : isSupLat ? 0.195 : 0.175;
+          return solveVerticalForearmLatPair(torso.shoulders, gripHalfZ, lerp(topWristY, chinY, d));
+        })()
+      : (() => {
+          const wristsT = isWideRow
+            ? pair(
+                // Wide pronated row pulls higher toward lower sternum / xiphoid with flared ~50° elbows for mid-back
+                lerp(torso.shoulders.left.x + 0.50, torso.shoulders.left.x + 0.22, d),
+                lerp(pelvis.y + 0.32, pelvis.y + 0.28, d),
+                0.30
+              )
+            : isBiRow
+              ? pair(
+                  // Pull handle low toward lower abdomen / iliac crest to keep elbow ~90°-100° (minimal biceps, maximal lats!)
+                  lerp(torso.shoulders.left.x + 0.51, torso.shoulders.left.x + 0.24, d),
+                  lerp(pelvis.y + 0.18, pelvis.y + 0.14, d),
+                  0.10
+                )
+              : {
+                  left: v3(
+                    lerp(torso.shoulders.left.x + 0.51, torso.shoulders.left.x + 0.23, d),
+                    lerp(pelvis.y + 0.18, pelvis.y + 0.14, d),
+                    -0.16
+                  ),
+                  right: v3(torso.shoulders.right.x + 0.20, pelvis.y + 0.11, 0.20),
+                };
+          return solveSymmetricArms(
+            torso.shoulders,
+            wristsT,
+            isWideRow ? v3(-0.62, -0.18, -0.76) : v3(-0.92, -0.34, -0.22),
+            isWideRow ? v3(-0.62, -0.18, 0.76) : isBiRow ? v3(-0.92, -0.34, 0.22) : v3(-0.3, -0.8, 0.4)
+          );
+        })();
     const elbowAng = jointAngleDeg(torso.shoulders.left, arms.elbows.left, arms.wrists.left);
 
     return finalize(
@@ -1873,7 +1945,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
                 kneePos: legs.knees.right,
                 barLeft: arms.wrists.left,
                 barRight: arms.wrists.right,
-                pulleyPos: v3(0.08, 2.22, 0),
+                pulleyPos: v3(isWideLat ? 0.02 : 0.05, 2.22, 0),
                 handleStyle: isWideLat || isSupLat ? 'wide_bar' : 'neutral_parallel',
               }
             : {
@@ -2347,49 +2419,46 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
       return t * t * (3 - 2 * t);
     };
-    const arnOpen = smoothStep(0.0, 0.52, d);
-    const arnPress = smoothStep(0.28, 1.0, d);
+    const arnOpen = smoothStep(0.0, 0.55, d);
+    const arnPress = smoothStep(0.22, 1.0, d);
     const arnRot = smoothStep(0.06, 0.72, d);
 
-    // Textbook Seated DB Shoulder Press (Lento Avanti) & strictly vertical Seated Smith Overhead Press
-    const wY = isArnold
-      ? torso.shoulders.left.y + 0.04 + arnOpen * 0.09 + arnPress * 0.40
+    // Textbook Seated DB Shoulder Press & Arnold Press use pure vertical-forearm FK so dumbbells
+    // remain strictly stacked over elbows from bottom rack all the way through overhead lockout!
+    const wY = isSmithPress
+      ? lerp(torso.shoulders.left.y + 0.09, torso.shoulders.left.y + 0.52, d)
+      : lerp(torso.shoulders.left.y + 0.07, torso.shoulders.left.y + 0.53, d);
+    const wX = isSmithPress
+      ? torso.shoulders.left.x + 0.15 // strictly vertical Smith guide rails cleanly clearing chin/nose
+      : lerp(torso.shoulders.left.x + 0.13, torso.shoulders.left.x + 0.03, d);
+    const wZ = isSmithPress ? 0.31 : isSeated ? lerp(0.30, isShMachine ? 0.16 : 0.19, d) : 0.27;
+
+    const arms = isArnold
+      ? (() => {
+          const elevRad = (lerp(-36, 78, arnPress) * Math.PI) / 180;
+          const yawRad = (lerp(94, 14, arnOpen) * Math.PI) / 180;
+          const horiz = Math.cos(elevRad);
+          return solveVerticalForearmPressPair(
+            torso.shoulders,
+            v3(Math.sin(yawRad) * horiz, Math.sin(elevRad), Math.cos(yawRad) * horiz)
+          );
+        })()
       : isDbSeated
-        ? lerp(torso.shoulders.left.y + 0.19, torso.shoulders.left.y + 0.55, d)
-        : isSmithPress
-          ? lerp(torso.shoulders.left.y + 0.09, torso.shoulders.left.y + 0.52, d)
-          : lerp(torso.shoulders.left.y + 0.07, torso.shoulders.left.y + 0.53, d);
-    const wX = isArnold
-      ? torso.shoulders.left.x + lerp(0.24, 0.10, arnOpen) - arnPress * 0.07
-      : isSmithPress
-        ? torso.shoulders.left.x + 0.15 // strictly vertical Smith guide rails cleanly clearing chin/nose
-        : isDbSeated
-          ? lerp(torso.shoulders.left.x + 0.13, torso.shoulders.left.x + 0.04, d)
-          : lerp(torso.shoulders.left.x + 0.13, torso.shoulders.left.x + 0.03, d);
-    const wZ = isArnold
-      ? lerp(lerp(0.14, 0.31, arnOpen), 0.19, arnPress)
-      : isDbSeated
-        ? lerp(0.41, 0.21, d)
-        : isSmithPress
-          ? 0.31
-          : isSeated
-            ? lerp(0.30, isShMachine ? 0.16 : 0.19, d)
-            : 0.27;
-    const wristsT = pair(wX, wY, wZ);
-    // Arnold starts elbows neatly tucked directly under wrists in front of upper chest, sweeps wide into scapular plane, then presses up
-    const arnLatPole = lerp(-0.18, 0.72, arnOpen);
-    const arnFwdPole = lerp(0.92, 0.45, arnOpen);
-    const poleL = isArnold
-      ? v3(arnFwdPole, lerp(-0.34, -0.56, arnOpen), -arnLatPole)
-      : isDbSeated
-        ? v3(0.18, -0.96, -0.22)
-        : v3(0.55, -0.55, -0.62);
-    const poleR = isArnold
-      ? v3(arnFwdPole, lerp(-0.34, -0.56, arnOpen), arnLatPole)
-      : isDbSeated
-        ? v3(0.18, -0.96, 0.22)
-        : v3(0.55, -0.55, 0.62);
-    const arms = solveSymmetricArms(torso.shoulders, wristsT, poleL, poleR);
+        ? (() => {
+            const elevRad = (lerp(-28, 79, d) * Math.PI) / 180;
+            const scapYawRad = (lerp(28, 12, d) * Math.PI) / 180;
+            const horiz = Math.cos(elevRad);
+            return solveVerticalForearmPressPair(
+              torso.shoulders,
+              v3(Math.sin(scapYawRad) * horiz, Math.sin(elevRad), Math.cos(scapYawRad) * horiz)
+            );
+          })()
+        : solveSymmetricArms(
+            torso.shoulders,
+            pair(wX, wY, wZ),
+            v3(0.55, -0.55, -0.62),
+            v3(0.55, -0.55, 0.62)
+          );
     const shAng = jointAngleDeg(torso.hips.right, torso.shoulders.right, arms.elbows.right);
 
     const arnoldPalm = norm(v3(Math.cos(arnRot * Math.PI), 0, -Math.sin(arnRot * Math.PI)));
@@ -6167,11 +6236,10 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       right: v3(ankles.right.x - 0.11, ankles.right.y - 0.06, ankles.right.z),
     };
 
-    const wX = lerp(shoulders.left.x - 0.05, shoulders.left.x - 0.15, d);
-    const wY = lerp(shoulders.left.y + 0.54, shoulders.left.y + 0.18, d);
-    const wZ = lerp(0.18, 0.31, d);
-    const wristsT = pair(wX, wY, wZ);
-    const arms = solveSymmetricArms(shoulders, wristsT, v3(-0.76, -0.34, -0.56), v3(-0.76, -0.34, 0.56));
+    const arms = solveVerticalForearmPressPair(
+      shoulders,
+      lerpVec(norm(v3(-0.22, 0.975, -0.02)), norm(v3(-0.62, -0.22, 0.75)), d)
+    );
     const elbowAng = jointAngleDeg(shoulders.right, arms.elbows.right, arms.wrists.right);
 
     return finalize(
@@ -7376,11 +7444,10 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       right: v3(ankles.right.x - 0.12, 0.01, ankles.right.z),
     };
 
-    const wX = lerp(shoulders.left.x - 0.06, shoulders.left.x - 0.17, d);
-    const wY = lerp(shoulders.left.y + 0.53, 0.34, d);
-    const wZ = lerp(0.18, 0.31, d);
-    const wristsT = pair(wX, wY, wZ);
-    const arms = solveSymmetricArms(shoulders, wristsT, v3(-0.78, -0.20, -0.58), v3(-0.78, -0.20, 0.58));
+    const arms = solveVerticalForearmPressPair(
+      shoulders,
+      lerpVec(norm(v3(-0.14, 0.99, -0.02)), norm(v3(-0.60, -0.14, 0.79)), d)
+    );
     const elbowAng = jointAngleDeg(shoulders.right, arms.elbows.right, arms.wrists.right);
 
     return finalize(
@@ -7609,26 +7676,14 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const torso = buildUprightTorso(pelvis, 2);
     const legs = solveSymmetricLegs(torso.hips, pair(0, 0.06, 0.18), v3(1, 0.15, 0), 0);
 
-    // Pure FK scapular-plane press: wrists remain stacked vertically over elbows (0°–7° max tilt) so dumbbells stay dead level!
-    const elevRad = (lerp(-34, 72, d) * Math.PI) / 180;
-    const scapYawRad = (lerp(28, 10, d) * Math.PI) / 180;
-    const horiz = Math.cos(elevRad) * SEG.upperArm;
-    const solvePressArm = (sh: Vec3, side: -1 | 1) => {
-      const elbow = v3(
-        sh.x + Math.sin(scapYawRad) * horiz,
-        sh.y + Math.sin(elevRad) * SEG.upperArm,
-        sh.z + side * Math.cos(scapYawRad) * horiz
-      );
-      const tiltX = lerp(0, -0.015, d * d);
-      const tiltZ = -side * lerp(0, 0.032, d * d);
-      const tiltY = Math.sqrt(SEG.forearm * SEG.forearm - tiltX * tiltX - tiltZ * tiltZ);
-      const wrist = v3(elbow.x + tiltX, elbow.y + tiltY, elbow.z + tiltZ);
-      return { elbow, wrist };
-    };
-    const armL = solvePressArm(torso.shoulders.left, -1);
-    const armR = solvePressArm(torso.shoulders.right, 1);
-    const elbows = { left: armL.elbow, right: armR.elbow };
-    const wrists = { left: armL.wrist, right: armR.wrist };
+    // Pure FK scapular-plane press: wrists remain strictly vertical over elbows (0° tilt) throughout including lockout!
+    const elevRad = (lerp(-32, 79, d) * Math.PI) / 180;
+    const scapYawRad = (lerp(28, 12, d) * Math.PI) / 180;
+    const horiz = Math.cos(elevRad);
+    const { elbows, wrists } = solveVerticalForearmPressPair(
+      torso.shoulders,
+      v3(Math.sin(scapYawRad) * horiz, Math.sin(elevRad), Math.cos(scapYawRad) * horiz)
+    );
     const elbowAng = jointAngleDeg(torso.shoulders.right, elbows.right, wrists.right);
 
     return finalize(
@@ -8466,11 +8521,10 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const torso = buildBenchTorso(pelvis, 30);
     const legs = solveSymmetricLegs(torso.hips, pair(0.36, 0.06, 0.22), v3(1, 0.12, 0), 0);
 
-    const wX = lerp(torso.shoulders.left.x + 0.14, torso.shoulders.left.x + 0.24, d);
-    const wY = lerp(torso.shoulders.left.y + 0.50, torso.shoulders.left.y + 0.06, d);
-    const wZ = lerp(0.18, 0.26, d);
-    const wristsT = pair(wX, wY, wZ);
-    const arms = solveSymmetricArms(torso.shoulders, wristsT, v3(0.25, -0.84, -0.48), v3(0.25, -0.84, 0.48));
+    const arms = solveVerticalForearmPressPair(
+      torso.shoulders,
+      lerpVec(norm(v3(0.28, 0.96, -0.02)), norm(v3(0.68, -0.36, 0.64)), d)
+    );
     const elbowAng = jointAngleDeg(torso.shoulders.right, arms.elbows.right, arms.wrists.right);
 
     return finalize(
@@ -8822,26 +8876,14 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const torso = buildUprightTorso(pelvis, 2);
     const legs = solveSymmetricLegs(torso.hips, pair(0, 0.06, 0.18), v3(1, 0.15, 0), 0);
 
-    // Pure FK vertical-forearm solver: elbows open smoothly from front rack (82° yaw) to scapular plane (10° yaw) while lifting overhead!
-    const elevRad = (lerp(-40, 72, d) * Math.PI) / 180;
-    const yawRad = (lerp(82, 10, Math.min(1, d * 1.25)) * Math.PI) / 180;
-    const horiz = Math.cos(elevRad) * SEG.upperArm;
-    const solveArnoldArm = (sh: Vec3, side: -1 | 1) => {
-      const elbow = v3(
-        sh.x + Math.sin(yawRad) * horiz,
-        sh.y + Math.sin(elevRad) * SEG.upperArm,
-        sh.z + side * Math.cos(yawRad) * horiz
-      );
-      const tiltX = lerp(0, -0.015, d * d);
-      const tiltZ = -side * lerp(0.02, 0.03, d * d);
-      const tiltY = Math.sqrt(SEG.forearm * SEG.forearm - tiltX * tiltX - tiltZ * tiltZ);
-      const wrist = v3(elbow.x + tiltX, elbow.y + tiltY, elbow.z + tiltZ);
-      return { elbow, wrist };
-    };
-    const armL = solveArnoldArm(torso.shoulders.left, -1);
-    const armR = solveArnoldArm(torso.shoulders.right, 1);
-    const elbows = { left: armL.elbow, right: armR.elbow };
-    const wrists = { left: armL.wrist, right: armR.wrist };
+    // Pure FK vertical-forearm solver: elbows open smoothly from front rack to scapular plane while lifting overhead with 0° forearm tilt!
+    const elevRad = (lerp(-36, 78, d) * Math.PI) / 180;
+    const yawRad = (lerp(90, 14, Math.min(1, d * 1.25)) * Math.PI) / 180;
+    const horiz = Math.cos(elevRad);
+    const { elbows, wrists } = solveVerticalForearmPressPair(
+      torso.shoulders,
+      v3(Math.sin(yawRad) * horiz, Math.sin(elevRad), Math.cos(yawRad) * horiz)
+    );
     const elbowAng = jointAngleDeg(torso.shoulders.right, elbows.right, wrists.right);
     const rotRad = lerp(0, Math.PI, Math.min(1, d * 1.15));
     const arnoldPalm = norm(v3(Math.cos(rotRad), 0, -Math.sin(rotRad) * 0.92));
@@ -8879,19 +8921,16 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const torso = buildUprightTorso(pelvis, 2);
     const legs = solveSymmetricLegs(torso.hips, pair(0, 0.06, 0.20), v3(1, 0.15, 0), 0);
 
-    const elevRad = (lerp(-34, 72, d) * Math.PI) / 180;
-    const scapYawRad = (lerp(28, 10, d) * Math.PI) / 180;
-    const horiz = Math.cos(elevRad) * SEG.upperArm;
+    const elevRad = (lerp(-32, 79, d) * Math.PI) / 180;
+    const scapYawRad = (lerp(28, 12, d) * Math.PI) / 180;
+    const horiz = Math.cos(elevRad);
     const shR = torso.shoulders.right;
-    const elR = v3(
-      shR.x + Math.sin(scapYawRad) * horiz,
-      shR.y + Math.sin(elevRad) * SEG.upperArm,
-      shR.z + Math.cos(scapYawRad) * horiz
+    const rightArm = solveVerticalForearmPressArm(
+      shR,
+      v3(Math.sin(scapYawRad) * horiz, Math.sin(elevRad), Math.cos(scapYawRad) * horiz)
     );
-    const tiltX = lerp(0, -0.015, d * d);
-    const tiltZ = -lerp(0, 0.032, d * d);
-    const tiltY = Math.sqrt(SEG.forearm * SEG.forearm - tiltX * tiltX - tiltZ * tiltZ);
-    const wrR = v3(elR.x + tiltX, elR.y + tiltY, elR.z + tiltZ);
+    const elR = rightArm.elbow;
+    const wrR = rightArm.wrist;
 
     const wrL = v3(torso.shoulders.left.x + 0.04, torso.shoulders.left.y - 0.32, -0.56);
     const armL = solveIK3D(torso.shoulders.left, wrL, SEG.upperArm, SEG.forearm, v3(-0.2, -0.45, -0.87));
@@ -9665,11 +9704,10 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       right: v3(ankles.right.x - 0.12, 0.01, ankles.right.z),
     };
 
-    const wrX = shoulders.left.x - 0.07;
-    const wrY = lerp(shoulders.left.y + 0.52, shoulders.left.y + 0.14, d);
-    const wrZ = lerp(0.18, 0.28, d);
-    const wristsT = pair(wrX, wrY, wrZ);
-    const arms = solveSymmetricArms(shoulders, wristsT, v3(-0.68, -0.55, -0.48), v3(-0.68, -0.55, 0.48));
+    const arms = solveVerticalForearmPressPair(
+      shoulders,
+      lerpVec(norm(v3(-0.14, 0.99, -0.02)), norm(v3(-0.78, -0.24, 0.58)), d)
+    );
     const elbowAng = jointAngleDeg(shoulders.right, arms.elbows.right, arms.wrists.right);
 
     return finalize(
@@ -9766,19 +9804,19 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     );
   }
 
-  // 25.4 Close-Grip V-Bar Lat Pulldown (Seated lat station, narrow neutral parallel V-bar pulled smoothly to upper sternum!)
+  // 25.4 Close-Grip V-Bar Lat Pulldown (Seated lat station, narrow neutral parallel V-bar, strictly vertical forearms stopping at chin height)
   if (arch === 'ex_lat_machine_presa_stretta_v') {
     stretchFactor = 1 - d;
     stretchAtHalf = false;
-    const seatY = 0.44;
-    const pelvis = v3(-0.04, seatY + 0.09, 0);
-    const torso = buildBenchTorso(pelvis, 14);
-    const legs = solveSymmetricLegs(torso.hips, pair(0.32, 0.06, 0.19), v3(0.95, 0.18, 0), 0);
+    const seatY = 0.48;
+    const pelvis = v3(-0.10, seatY + 0.08, 0);
+    const torso = buildBenchTorso(pelvis, lerp(6, 17, d));
+    const ankles = pair(0.26, 0.06, 0.16);
+    const legs = solveSymmetricLegs(torso.hips, ankles, v3(1, 0.55, 0), 0, 0);
 
-    const wrX = lerp(0.10, 0.08, d);
-    const wrY = lerp(1.68, 0.98, d);
-    const wristsT = pair(wrX, wrY, 0.095);
-    const arms = solveSymmetricArms(torso.shoulders, wristsT, v3(-0.35, -0.88, -0.32), v3(-0.35, -0.88, 0.32));
+    const chinY = lerp(torso.neckBase.y, torso.head.y, 0.30);
+    const wrY = lerp(torso.shoulders.left.y + 0.505, chinY, d);
+    const arms = solveVerticalForearmLatPair(torso.shoulders, 0.105, wrY);
     const elbowAng = jointAngleDeg(torso.shoulders.right, arms.elbows.right, arms.wrists.right);
 
     return finalize(
@@ -9796,7 +9834,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
         ...legs,
         palmDir: v3(0, 0, -1),
         apparatus: {
-          bench: { kind: 'flat', seatPos: v3(pelvis.x, seatY, 0), backAngleDeg: 0, seatLength: 0.50 },
+          bench: { kind: 'flat', seatPos: v3(pelvis.x, seatY, 0), backAngleDeg: 0, seatLength: 0.52 },
           machine: {
             kind: 'lat_pulldown',
             towerX: 0.68,
@@ -9804,11 +9842,11 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
             kneePos: legs.knees.right,
             barLeft: arms.wrists.left,
             barRight: arms.wrists.right,
-            pulleyPos: v3(0.08, 2.22, 0),
+            pulleyPos: v3(0.04, 2.22, 0),
             handleStyle: 'neutral_parallel',
           },
         },
-        cameraTarget: v3(0.16, 1.06, 0),
+        cameraTarget: v3(0.22, 1.02, 0),
         cameraDist: 3.15,
       },
       'elbow',
@@ -11118,19 +11156,19 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     );
   }
 
-  // 26.6 Close-Grip Underhand Lat Pulldown (Seated lat station, narrow supinated grip driving elbows straight down beside ribs!)
+  // 26.6 Close-Grip Underhand Lat Pulldown (Seated lat station, narrow supinated grip, strictly vertical forearms stopping at chin height)
   if (arch === 'ex_lat_machine_presa_inversa_stretta') {
     stretchFactor = 1 - d;
     stretchAtHalf = false;
-    const seatY = 0.44;
-    const pelvis = v3(-0.04, seatY + 0.09, 0);
-    const torso = buildBenchTorso(pelvis, 12);
-    const legs = solveSymmetricLegs(torso.hips, pair(0.32, 0.06, 0.19), v3(0.95, 0.18, 0), 0);
+    const seatY = 0.48;
+    const pelvis = v3(-0.10, seatY + 0.08, 0);
+    const torso = buildBenchTorso(pelvis, lerp(5, 16, d));
+    const ankles = pair(0.26, 0.06, 0.16);
+    const legs = solveSymmetricLegs(torso.hips, ankles, v3(1, 0.55, 0), 0, 0);
 
-    const wrX = lerp(0.10, 0.08, d);
-    const wrY = lerp(1.68, 0.98, d);
-    const wristsT = pair(wrX, wrY, 0.16);
-    const arms = solveSymmetricArms(torso.shoulders, wristsT, v3(-0.35, -0.88, -0.32), v3(-0.35, -0.88, 0.32));
+    const chinY = lerp(torso.neckBase.y, torso.head.y, 0.32);
+    const wrY = lerp(torso.shoulders.left.y + 0.51, chinY, d);
+    const arms = solveVerticalForearmLatPair(torso.shoulders, 0.15, wrY);
     const elbowAng = jointAngleDeg(torso.shoulders.right, arms.elbows.right, arms.wrists.right);
 
     return finalize(
@@ -11146,9 +11184,9 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
         wrists: arms.wrists,
         hips: torso.hips,
         ...legs,
-        palmDir: v3(-1, 0, 0),
+        palmDir: v3(1, 0, 0),
         apparatus: {
-          bench: { kind: 'flat', seatPos: v3(pelvis.x, seatY, 0), backAngleDeg: 0, seatLength: 0.50 },
+          bench: { kind: 'flat', seatPos: v3(pelvis.x, seatY, 0), backAngleDeg: 0, seatLength: 0.52 },
           machine: {
             kind: 'lat_pulldown',
             towerX: 0.68,
@@ -11156,11 +11194,11 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
             kneePos: legs.knees.right,
             barLeft: arms.wrists.left,
             barRight: arms.wrists.right,
-            pulleyPos: v3(0.10, 2.22, 0),
+            pulleyPos: v3(0.05, 2.22, 0),
             handleStyle: 'wide_bar',
           },
         },
-        cameraTarget: v3(0.16, 1.06, 0),
+        cameraTarget: v3(0.22, 1.02, 0),
         cameraDist: 3.15,
       },
       'elbow',
@@ -11245,17 +11283,11 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     const legs = solveSymmetricLegs(torso.hips, pair(0.32, 0.06, 0.21), v3(0.95, 0.18, 0), 0);
 
     const shR = torso.shoulders.right;
-    const elZ = lerp(0.24, 0.23, d);
-    const elX = shR.x + lerp(0.23, 0.06, d);
-    const elY = shR.y + lerp(-0.15, 0.24, d);
-    const uDirR = norm(v3(elX - shR.x, elY - shR.y, elZ - shR.z));
-    const uDirL = v3(uDirR.x, uDirR.y, -uDirR.z);
-    const fixedElL = add(torso.shoulders.left, scale(uDirL, SEG.upperArm));
-    const fixedElR = add(shR, scale(uDirR, SEG.upperArm));
-    const fDirR = norm(v3(lerp(0.02, -0.02, d), 0.998, -0.02));
-    const fDirL = v3(fDirR.x, fDirR.y, -fDirR.z);
-    const wrL = add(fixedElL, scale(fDirL, SEG.forearm));
-    const wrR = add(fixedElR, scale(fDirR, SEG.forearm));
+    const elZ = lerp(0.24, 0.22, d);
+    const elX = shR.x + lerp(0.23, 0.05, d);
+    const elY = shR.y + lerp(-0.15, 0.27, d);
+    const { elbows: { left: fixedElL, right: fixedElR }, wrists: { left: wrL, right: wrR } } =
+      solveVerticalForearmPressPair(torso.shoulders, v3(elX - shR.x, elY - shR.y, elZ - shR.z));
     const elbowAng = jointAngleDeg(shR, fixedElR, wrR);
 
     return finalize(

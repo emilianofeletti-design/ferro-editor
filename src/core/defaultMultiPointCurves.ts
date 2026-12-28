@@ -101,10 +101,11 @@ export function buildDefaultMultiPointCurves(
   ) {
     const isFly = /croci|fly|pec_deck/.test(sig);
     const isBenchPress = /panca|spinte|floor_press/.test(sig) && !isFly;
+    const isDbPress = isBenchPress && ex.equipment === 'Manubri';
     return {
       lumbarArchOffsetM: c3('def_la', isBenchPress ? 0.03 : 0.02, isBenchPress ? 0.04 : 0.03, isBenchPress ? 0.03 : 0.02),
-      sternumClosureM: c3('def_st', -0.01, -0.03, -0.01),
-      elbowFlareOffsetDeg: isFly ? c3('def_ef', 0, 0, 0) : c3('def_ef', 0, -3, 0),
+      sternumClosureM: isDbPress ? c3('def_st', 0, 0, 0) : c3('def_st', -0.01, -0.03, -0.01),
+      elbowFlareOffsetDeg: isFly || isDbPress ? c3('def_ef', 0, 0, 0) : c3('def_ef', 0, -3, 0),
       handOffsetY: c3('def_hy', 0, 0, 0),
     };
   }
