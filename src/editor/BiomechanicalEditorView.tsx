@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Camera,
+  Check,
   ChevronDown,
   ChevronUp,
   CopyPlus,
@@ -16,11 +17,13 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Save,
   Scan,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
   User,
+  X,
 } from 'lucide-react';
 import { matchesSearchQuery, sanitizeVariantName } from '../core/catalogStore';
 import { getDefaultOverridesForExercise } from '../core/defaultMultiPointCurves';
@@ -64,6 +67,9 @@ interface BiomechanicalEditorViewProps {
   onSelectRecord: (id: string) => void;
   onUpdateOverrides: (next: MotionOverrideSpec) => void;
   onResetOverrides: () => void;
+  hasUnsavedChanges?: boolean;
+  onSaveChanges?: () => void;
+  onDiscardChanges?: () => void;
   onUpdateAnatomy: (next: AnatomyConfig) => void;
   onCreateVariant: (opts: {
     name: string;
@@ -158,6 +164,9 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
   onSelectRecord,
   onUpdateOverrides,
   onResetOverrides,
+  hasUnsavedChanges = false,
+  onSaveChanges,
+  onDiscardChanges,
   onUpdateAnatomy,
   onCreateVariant,
   onDeleteVariant,
@@ -167,6 +176,7 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
   onNavigateToExport,
 }) => {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('motion');
+  const [justSaved, setJustSaved] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPresetId>('hero');
   const [cameraResetNonce, setCameraResetNonce] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
@@ -180,6 +190,17 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
   const [highlightedLabel, setHighlightedLabel] = useState<string | null>(null);
   const [selectedKeyframeId, setSelectedKeyframeId] = useState<string | null>(null);
   const [spineCurveExpandNonce, setSpineCurveExpandNonce] = useState(0);
+
+  useEffect(() => {
+    setJustSaved(false);
+  }, [record.exercise.id]);
+
+  const handleSaveClick = () => {
+    if (!onSaveChanges) return;
+    onSaveChanges();
+    setJustSaved(true);
+    window.setTimeout(() => setJustSaved(false), 1600);
+  };
   const [telemetry, setTelemetry] = useState<LiveTelemetrySnapshot>({
     phase: 'eccentric',
     primaryJointKey: 'shoulder',
@@ -597,6 +618,38 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {hasUnsavedChanges && onSaveChanges && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSaveClick}
+                  title="Salva le modifiche su questo esercizio (non crea duplicati)"
+                  className="px-2.5 py-1.5 text-xs font-semibold rounded-md bg-emerald-500 text-[#090C12] hover:bg-emerald-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salva</span>
+                </button>
+                {onDiscardChanges && (
+                  <button
+                    type="button"
+                    onClick={onDiscardChanges}
+                    title="Scarta le modifiche temporanee non salvate"
+                    className="px-2 py-1.5 text-xs font-medium rounded-md border border-white/[0.1] text-slate-300 hover:text-rose-300 hover:border-rose-500/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Scarta</span>
+                  </button>
+                )}
+              </>
+            )}
+
+            {!hasUnsavedChanges && justSaved && (
+              <span className="px-2 py-1 text-xs font-medium text-emerald-400 inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                <Check className="w-3.5 h-3.5" />
+                <span>Salvato</span>
+              </span>
+            )}
+
             <button
               type="button"
               onClick={() => setEnableGizmos((v) => !v)}
@@ -1848,8 +1901,13 @@ export const BiomechanicalEditorView: React.FC<BiomechanicalEditorViewProps> = (
                   onSubmit={handleCustomVariantSubmit}
                   className="space-y-3 pt-4 border-t border-white/[0.08]"
                 >
-                  <div className="text-xs font-semibold text-slate-200">
-                    Salva stato corrente come variante
+                  <div className="space-y-1">
+                    <div className="text-xs font-semibold text-slate-200">
+                      Duplica come nuova variante
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Per salvare invece le modifiche sull’esercizio attuale senza duplicarlo usa il pulsante Salva in alto.
+                    </p>
                   </div>
                   <input
                     type="text"

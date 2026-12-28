@@ -7,6 +7,7 @@ import {
   GitPullRequest,
   Search,
   SlidersHorizontal,
+  Trash2,
   X,
 } from 'lucide-react';
 import { matchesSearchQuery } from '../core/catalogStore';
@@ -29,6 +30,7 @@ interface PublicGalleryViewProps {
   onSelectRecord: (id: string) => void;
   onOpenInEditor: (id: string) => void;
   onOpenInExport: (id: string) => void;
+  onPurgeDraftVariants?: () => void;
 }
 
 export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
@@ -38,6 +40,7 @@ export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
   onSelectRecord,
   onOpenInEditor,
   onOpenInExport,
+  onPurgeDraftVariants,
 }) => {
   const [search, setSearch] = useState('');
   const [muscleFilter, setMuscleFilter] = useState<'all' | MuscleGroup>('all');
@@ -49,6 +52,12 @@ export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
   const [patchRecord, setPatchRecord] = useState<MotionExerciseRecord | null>(null);
   const [patchSummary, setPatchSummary] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmPurgeDrafts, setConfirmPurgeDrafts] = useState(false);
+
+  const draftVariantCount = useMemo(
+    () => records.filter((r) => Boolean(r.parentExerciseId) && r.status === 'draft').length,
+    [records]
+  );
 
   useEffect(() => {
     if (!embedRecord && !patchRecord) return;
@@ -318,6 +327,39 @@ export const PublicGalleryView: React.FC<PublicGalleryViewProps> = ({
           >
             Varianti e modificati
           </button>
+
+          {draftVariantCount > 0 && onPurgeDraftVariants && (
+            confirmPurgeDrafts ? (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPurgeDraftVariants();
+                    setConfirmPurgeDrafts(false);
+                  }}
+                  className="px-3 py-2 text-xs font-semibold rounded-lg bg-rose-500 text-white hover:bg-rose-400 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Conferma elimina ({draftVariantCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmPurgeDrafts(false)}
+                  className="px-2.5 py-2 text-xs font-medium rounded-lg border border-white/[0.1] text-slate-300 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Annulla
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmPurgeDrafts(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Elimina varianti bozza ({draftVariantCount})</span>
+              </button>
+            )
+          )}
 
           <span className="font-mono-tabular text-xs text-slate-400 ml-auto">
             {filtered.length} risultati

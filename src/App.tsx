@@ -46,9 +46,11 @@ export default function App() {
   const embedRequestedId = urlParams?.get('exercise')?.trim() || '';
   const embedSourceLocal = urlParams?.get('source') === 'local';
 
-  const [records, setRecords] = useState<MotionExerciseRecord[]>(() =>
+  const [savedRecords, setSavedRecords] = useState<MotionExerciseRecord[]>(() =>
     loadMotionCatalog({ ignoreLocalOverlay: isEmbedMode && !embedSourceLocal })
   );
+  // Temporary in-memory drafts per exercise ID — never auto-saved to localStorage until user clicks "Salva"
+  const [draftOverridesById, setDraftOverridesById] = useState<Record<string, MotionOverrideSpec>>({});
   const [activeTab, setActiveTab] = useState<StudioTab>('editor');
   const [activeId, setActiveId] = useState<string>(() => embedRequestedId || '1');
   const [anatomy, setAnatomy] = useState<AnatomyConfig>(() =>
@@ -57,16 +59,31 @@ export default function App() {
   const [timelineU, setTimelineU] = useState(0);
   const [playing, setPlaying] = useState(true);
 
+  const records = useMemo(
+    () =>
+      savedRecords.map((r) => {
+        const draft = draftOverridesById[r.exercise.id];
+        if (!draft) return r;
+        const baseline = getDefaultOverridesForExercise(r.exercise);
+        return {
+          ...r,
+          overrides: draft,
+          modified: isOverrideModified(draft, baseline),
+        };
+      }),
+    [savedRecords, draftOverridesById]
+  );
+
   // Warm up BodyParts3D atlas immediately at startup
   useEffect(() => {
     preloadAnatomyAtlas();
   }, []);
 
-  // Persist edits, variants, QA statuses, and audits cleanly in localStorage (studio mode only)
+  // Persist only explicitly saved edits, variants, QA statuses, and audits in localStorage (studio mode only)
   useEffect(() => {
     if (isEmbedMode) return;
-    saveMotionCatalog(records);
-  }, [records, isEmbedMode]);
+    saveMotionCatalog(savedRecords);
+  }, [savedRecords, isEmbedMode]);
 
   // Persist anatomy preferences cleanly in localStorage (studio mode only)
   useEffect(() => {
@@ -110,27 +127,66 @@ export default function App() {
     [records, activeId]
   );
 
+  const activeSavedRecord = useMemo(
+    () => savedRecords.find((r) => r.exercise.id === activeRecord.exercise.id) ?? savedRecords[0],
+    [savedRecords, activeRecord]
+  );
+
+  const hasUnsavedChanges = Boolean(draftOverridesById[activeRecord.exercise.id]);
+
   const handleSelectRecord = (id: string) => {
     setActiveId(id);
     setTimelineU(0);
   };
 
+  // Slider & curve edits stay temporary in memory until the user clicks "Salva"
   const handleUpdateOverrides = (next: MotionOverrideSpec) => {
+    const targetId = activeRecord.exercise.id;
+    const isSameAsSaved = !isOverrideModified(next, activeSavedRecord.overrides);
+    setDraftOverridesById((prev) => {
+      if (isSameAsSaved) {
+        if (!(targetId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[targetId];
+        return copy;
+      }
+      return { ...prev, [targetId]: next };
+    });
+  };
+
+  const handleSaveActiveDraft = () => {
+    const targetId = activeRecord.exercise.id;
+    const draft = draftOverridesById[targetId];
+    if (!draft) return;
     const baseline = getDefaultOverridesForExercise(activeRecord.exercise);
-    const modified = isOverrideModified(next, baseline);
-    setRecords((prev) =>
+    const modified = isOverrideModified(draft, baseline);
+    setSavedRecords((prev) =>
       prev.map((r) => {
-        if (r.exercise.id !== activeRecord.exercise.id) return r;
+        if (r.exercise.id !== targetId) return r;
         return {
           ...r,
-          overrides: next,
+          overrides: draft,
           modified,
-          // Editing biomechanical parameters returns approved items to draft until re-verified
-          status: modified && r.status === 'approved' ? 'draft' : r.status,
           updatedAtIso: new Date().toISOString(),
         };
       })
     );
+    setDraftOverridesById((prev) => {
+      if (!(targetId in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[targetId];
+      return copy;
+    });
+  };
+
+  const handleDiscardActiveDraft = () => {
+    const targetId = activeRecord.exercise.id;
+    setDraftOverridesById((prev) => {
+      if (!(targetId in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[targetId];
+      return copy;
+    });
   };
 
   const handleResetOverrides = () => {
@@ -145,19 +201,47 @@ export default function App() {
     note?: string;
   }) => {
     const variant = createVariantRecord(activeRecord, opts);
-    setRecords((prev) => [variant, ...prev]);
+    setSavedRecords((prev) => [variant, ...prev]);
     setActiveId(variant.exercise.id);
     setTimelineU(0);
   };
 
   const handleDeleteVariant = (id: string) => {
-    const target = records.find((r) => r.exercise.id === id);
+    const target = savedRecords.find((r) => r.exercise.id === id);
     if (!target || !target.parentExerciseId) return;
     const fallbackId = target.parentExerciseId;
-    setRecords((prev) => prev.filter((r) => r.exercise.id !== id));
+    setSavedRecords((prev) => prev.filter((r) => r.exercise.id !== id));
+    setDraftOverridesById((prev) => {
+      if (!(id in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[id];
+      return copy;
+    });
     if (activeId === id) {
       setActiveId(fallbackId);
       setTimelineU(0);
+    }
+  };
+
+  const handlePurgeDraftVariants = () => {
+    const removedIds = new Set(
+      savedRecords
+        .filter((r) => Boolean(r.parentExerciseId) && r.status === 'draft')
+        .map((r) => r.exercise.id)
+    );
+    if (removedIds.size === 0) return;
+    setSavedRecords((prev) => prev.filter((r) => !removedIds.has(r.exercise.id)));
+    setDraftOverridesById((prev) => {
+      const next = { ...prev };
+      for (const id of removedIds) delete next[id];
+      return next;
+    });
+    if (removedIds.has(activeId)) {
+      const fallback = savedRecords.find((r) => !removedIds.has(r.exercise.id));
+      if (fallback) {
+        setActiveId(fallback.exercise.id);
+        setTimelineU(0);
+      }
     }
   };
 
@@ -170,11 +254,16 @@ export default function App() {
       auditReport?: ExerciseAuditReport;
     }
   ) => {
-    setRecords((prev) =>
+    const pendingDraft = draftOverridesById[id];
+    setSavedRecords((prev) =>
       prev.map((r) => {
         if (r.exercise.id !== id) return r;
+        const nextOverrides = pendingDraft ?? r.overrides;
+        const baseline = getDefaultOverridesForExercise(r.exercise);
         return {
           ...r,
+          overrides: nextOverrides,
+          modified: isOverrideModified(nextOverrides, baseline),
           status: patch.status ?? r.status,
           reviewerNote: patch.reviewerNote ?? r.reviewerNote,
           version: patch.bumpVersion ? bumpVersionString(r.version) : r.version,
@@ -183,10 +272,17 @@ export default function App() {
         };
       })
     );
+    if (pendingDraft) {
+      setDraftOverridesById((prev) => {
+        const copy = { ...prev };
+        delete copy[id];
+        return copy;
+      });
+    }
   };
 
   const handleBatchAuditComplete = (reports: Record<string, ExerciseAuditReport>) => {
-    setRecords((prev) =>
+    setSavedRecords((prev) =>
       prev.map((r) => {
         const rep = reports[r.exercise.id];
         if (!rep) return r;
@@ -214,7 +310,7 @@ export default function App() {
 
   const handleMarkExportedHashes = (hashes: Record<string, string>) => {
     const nowIso = new Date().toISOString();
-    setRecords((prev) =>
+    setSavedRecords((prev) =>
       prev.map((r) => {
         const nextHash = hashes[r.exercise.id];
         if (!nextHash) return r;
@@ -228,8 +324,9 @@ export default function App() {
   };
 
   const handleImportCatalog = (rawJson: string) => {
-    const result = importWorkspaceBackupOrPatch(rawJson, records);
-    setRecords(result.records);
+    const result = importWorkspaceBackupOrPatch(rawJson, savedRecords);
+    setSavedRecords(result.records);
+    setDraftOverridesById({});
     return {
       summary: result.summary,
       focusExerciseId: result.focusExerciseId,
@@ -355,6 +452,9 @@ export default function App() {
             onSelectRecord={handleSelectRecord}
             onUpdateOverrides={handleUpdateOverrides}
             onResetOverrides={handleResetOverrides}
+            hasUnsavedChanges={hasUnsavedChanges}
+            onSaveChanges={handleSaveActiveDraft}
+            onDiscardChanges={handleDiscardActiveDraft}
             onUpdateAnatomy={setAnatomy}
             onCreateVariant={handleCreateVariant}
             onDeleteVariant={handleDeleteVariant}
@@ -379,6 +479,7 @@ export default function App() {
               handleSelectRecord(id);
               setActiveTab('export');
             }}
+            onPurgeDraftVariants={handlePurgeDraftVariants}
           />
         )}
 
@@ -405,7 +506,7 @@ export default function App() {
 
         {activeTab === 'opensource' && (
           <OpenSourceView
-            records={records}
+            records={savedRecords}
             onImportCatalog={handleImportCatalog}
             onInspectExercise={(id) => {
               handleSelectRecord(id);
