@@ -1,5 +1,6 @@
 import type { Exercise, MuscleGroup, MovementPattern, EquipmentType } from '../types/gym';
 import { EXTRA_BUILT_IN_EXERCISES } from './exercisesExtra';
+import { buildGymEngineCatalog } from './gymEngineCatalog';
 
 export const MUSCLE_GROUPS: MuscleGroup[] = [
   'Petto',
@@ -63,7 +64,7 @@ export const DEFAULT_MUSCLE_LANDMARKS: Record<
   'Addome & Core': { mev: 4, mav: 12, mrv: 18, recoveryHours: 24 },
 };
 
-export const BUILT_IN_EXERCISES: Exercise[] = [
+export const FERRO_ARCHETYPE_EXERCISES: Exercise[] = [
   // --- PETTO ---
   {
     id: 'ex_panca_piana_bil',
@@ -691,3 +692,5 @@ export const BUILT_IN_EXERCISES: Exercise[] = [
   },
   ...EXTRA_BUILT_IN_EXERCISES,
 ];
+
+export const BUILT_IN_EXERCISES: Exercise[] = buildGymEngineCatalog(FERRO_ARCHETYPE_EXERCISES);

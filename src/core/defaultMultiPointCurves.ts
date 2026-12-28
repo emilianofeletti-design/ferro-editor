@@ -39,7 +39,7 @@ function c5(
 export function buildDefaultMultiPointCurves(
   ex: Exercise
 ): Partial<Record<AnimatableParamKey, CurvePoint[]>> {
-  const sig = `${ex.id} ${ex.name}`.toLowerCase();
+  const sig = `${ex.id} ${ex.sourcePoseId ?? ''} ${ex.name}`.toLowerCase();
   const pattern = ex.movementPattern;
 
   // 1) Dynamic spinal flexion core (Crunches, Sit-ups, V-Up)
@@ -203,9 +203,25 @@ export function getDefaultOverridesForExercise(ex: Exercise): MotionOverrideSpec
   for (const [k, pts] of Object.entries(curves)) {
     if (pts) clonedCurves[k as AnimatableParamKey] = pts.map((pt) => ({ ...pt }));
   }
+  const patch = ex.defaultOverridePatch;
+  if (patch?.torsoLeanOffsetDeg !== undefined) {
+    delete clonedCurves.torsoLeanOffsetDeg;
+  }
+  if (patch?.footOffsetX !== undefined) {
+    delete clonedCurves.footOffsetX;
+  }
   return {
     ...DEFAULT_MOTION_OVERRIDES,
-    tempo: { ...DEFAULT_MOTION_OVERRIDES.tempo },
+    ...(patch?.gripWidthDelta !== undefined ? { gripWidthDelta: patch.gripWidthDelta } : {}),
+    ...(patch?.torsoLeanOffsetDeg !== undefined
+      ? { torsoLeanOffsetDeg: patch.torsoLeanOffsetDeg }
+      : {}),
+    ...(patch?.footOffsetX !== undefined ? { footOffsetX: patch.footOffsetX } : {}),
+    ...(patch?.romScale !== undefined ? { romScale: patch.romScale } : {}),
+    tempo: {
+      ...DEFAULT_MOTION_OVERRIDES.tempo,
+      ...(patch?.tempo ?? {}),
+    },
     keyframes: [],
     parameterCurves: clonedCurves,
   };

@@ -101,12 +101,15 @@ export function buildFerroAnimationPackage(
   const frameCount = Math.max(12, Math.min(90, Math.round(options?.frameCount ?? 32)));
   const durationSec = options?.durationSec ?? 3.2;
 
+  const solverExercise = exercise.sourcePoseId
+    ? { ...exercise, id: exercise.sourcePoseId }
+    : exercise;
   const keyframes: FerroAnimationKeyframe[] = [];
   for (let i = 0; i <= frameCount; i++) {
     const p = i / frameCount;
     const pose = options?.poseSolver
       ? options.poseSolver(p >= 1 ? 0 : p)
-      : solveExercisePose3D(exercise, p >= 1 ? 0 : p);
+      : solveExercisePose3D(solverExercise, p >= 1 ? 0 : p);
     keyframes.push(
       roundDeep({
         t: (i / frameCount) * durationSec,

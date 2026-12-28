@@ -57,6 +57,19 @@ export interface Exercise {
   techniqueExecution: string;
   techniqueCues: string;
   commonMistakes?: ExerciseMistake[];
+  sourcePoseId?: string;
+  defaultOverridePatch?: {
+    tempo?: {
+      eccentricSec?: number;
+      bottomPauseSec?: number;
+      concentricSec?: number;
+      topPauseSec?: number;
+    };
+    gripWidthDelta?: number;
+    torsoLeanOffsetDeg?: number;
+    footOffsetX?: number;
+    romScale?: number;
+  };
   isCustom?: boolean;
   ownerId?: string;
 }

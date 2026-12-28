@@ -48,7 +48,7 @@ export default function App() {
       const qId = params.get('exercise');
       if (qId) return qId;
     }
-    return 'ex_panca_piana_bil';
+    return '1';
   });
   const [anatomy, setAnatomy] = useState<AnatomyConfig>(() => loadAnatomyConfig());
   const [timelineU, setTimelineU] = useState(0);

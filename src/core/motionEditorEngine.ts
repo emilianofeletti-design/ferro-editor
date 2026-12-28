@@ -557,7 +557,7 @@ export function solveMotionPose3D(
 
   // Allow generated variants to inherit their parent biomechanical solver ID
   // and route Multipower (Smith) variants to native Smith archetypes when available
-  const rawBaseId = options?.sourcePoseId ?? exercise.id;
+  const rawBaseId = options?.sourcePoseId ?? exercise.sourcePoseId ?? exercise.id;
   const resolvedSolverId =
     exercise.equipment === 'Multipower (Smith)' &&
     overrides.executionMode === 'bilateral' &&

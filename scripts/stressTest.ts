@@ -6,7 +6,7 @@
  *   Mode B (20): Variant Generator, Preset Effect Verification & QA Approval Lifecycle
  *   Mode C (15): Anatomical Proportions, Sex Profiles & Extreme Geometry Safety
  *   Mode D (20): Universal Exporters (JSON, HTML, GLB, ZIP), Community Patches & Backup Round-Trip
- *   Mode E (20): Catalog Persistence, Corrupt Storage Recovery, Filtering & Full 223-Exercise Audit
+ *   Mode E (20): Catalog Persistence, Corrupt Storage Recovery, Filtering & Full 234-Exercise Audit
  */
 
 import fs from 'node:fs';
@@ -189,7 +189,7 @@ function makeRecord(id: string): MotionExerciseRecord {
   const ex = getEx(id);
   return {
     exercise: ex,
-    sourcePoseId: ex.id,
+    sourcePoseId: ex.sourcePoseId ?? ex.id,
     version: '1.0',
     status: 'auto_passed',
     reviewerNote: '',
@@ -260,7 +260,7 @@ async function main() {
   });
 
   await runCase('A-Editor', 'A04: Inverted ROM bounds (startProgress > endProgress) stays safe', () => {
-    const ex = getEx('ex_back_squat_bil');
+    const ex = getEx('17');
     const ov: MotionOverrideSpec = {
       ...getDefaultOverridesForExercise(ex),
       startProgress: 0.8,
@@ -286,19 +286,19 @@ async function main() {
   });
 
   const curveTests: Array<[string, string, AnimatableParamKey, number[]]> = [
-    ['A06', 'ex_panca_piana_bil', 'lumbarArchOffsetM', [0.02, 0.1, 0.08, 0.1, 0.02]],
-    ['A07', 'ex_crunch_gambe_90_corpo', 'sternumClosureM', [-0.04, 0.06, 0.16, 0.06, -0.04]],
-    ['A08', 'ex_cable_crunch', 'sternumClosureM', [-0.06, 0.08, 0.16, 0.08, -0.06]],
-    ['A09', 'ex_back_squat_bil', 'torsoLeanOffsetDeg', [-15, 20, 35, 20, -15]],
-    ['A10', 'ex_stacco_terra_conv', 'hipHingeOffsetDeg', [-20, 15, 25, 15, -20]],
-    ['A11', 'ex_military_press_bil', 'shoulderAngleOffsetDeg', [-25, 10, 30, 10, -25]],
-    ['A12', 'ex_panca_inclinata_bil', 'elbowFlareOffsetDeg', [-30, 0, 30, 0, -30]],
-    ['A13', 'ex_back_squat_bil', 'kneeDepthOffsetM', [-0.15, 0.05, 0.18, 0.05, -0.15]],
-    ['A14', 'ex_rematore_bilanciere', 'gripWidthDeltaM', [-0.2, 0, 0.25, 0, -0.2]],
-    ['A15', 'ex_curl_bilanciere_ez', 'handOffsetX', [-0.25, 0, 0.25, 0, -0.25]],
-    ['A16', 'ex_lat_machine_larga', 'handOffsetY', [-0.25, 0, 0.25, 0, -0.25]],
-    ['A17', 'ex_stacco_sumo_bil', 'footStanceDeltaM', [-0.14, 0.05, 0.2, 0.05, -0.14]],
-    ['A18', 'ex_leg_press_45', 'footOffsetX', [-0.2, 0, 0.2, 0, -0.2]],
+    ['A06', '1', 'lumbarArchOffsetM', [0.02, 0.1, 0.08, 0.1, 0.02]],
+    ['A07', '162', 'sternumClosureM', [-0.04, 0.06, 0.16, 0.06, -0.04]],
+    ['A08', '34', 'sternumClosureM', [-0.06, 0.08, 0.16, 0.08, -0.06]],
+    ['A09', '17', 'torsoLeanOffsetDeg', [-15, 20, 35, 20, -15]],
+    ['A10', '53', 'hipHingeOffsetDeg', [-20, 15, 25, 15, -20]],
+    ['A11', '9', 'shoulderAngleOffsetDeg', [-25, 10, 30, 10, -25]],
+    ['A12', '3', 'elbowFlareOffsetDeg', [-30, 0, 30, 0, -30]],
+    ['A13', '17', 'kneeDepthOffsetM', [-0.15, 0.05, 0.18, 0.05, -0.15]],
+    ['A14', '7', 'gripWidthDeltaM', [-0.2, 0, 0.25, 0, -0.2]],
+    ['A15', '107', 'handOffsetX', [-0.25, 0, 0.25, 0, -0.25]],
+    ['A16', '5', 'handOffsetY', [-0.25, 0, 0.25, 0, -0.25]],
+    ['A17', '54', 'footStanceDeltaM', [-0.14, 0.05, 0.2, 0.05, -0.14]],
+    ['A18', '144', 'footOffsetX', [-0.2, 0, 0.2, 0, -0.2]],
   ];
   for (const [code, exId, param, vals] of curveTests) {
     await runCase('A-Editor', `${code}: 5-point extreme curve on ${param} (${exId})`, () => {
@@ -319,7 +319,7 @@ async function main() {
   }
 
   await runCase('A-Editor', 'A19: 5 stacked keyframes with lumbarArchDelta & sternumClosureDelta', () => {
-    const ex = getEx('ex_panca_piana_bil');
+    const ex = getEx('1');
     const ov: MotionOverrideSpec = {
       ...getDefaultOverridesForExercise(ex),
       keyframes: [0, 0.25, 0.5, 0.75, 1].map((p, idx) => ({
@@ -374,7 +374,7 @@ async function main() {
   });
 
   await runCase('A-Editor', 'A21: Bench incline sweep (-15° to 85°) on press bench', () => {
-    const ex = getEx('ex_panca_piana_bil');
+    const ex = getEx('1');
     const base = getDefaultOverridesForExercise(ex);
     for (const deg of [-15, 0, 15, 30, 45, 60, 75, 85]) {
       for (const u of [0, 0.5]) {
@@ -387,13 +387,7 @@ async function main() {
   });
 
   await runCase('A-Editor', 'A22: Bench incline ignored safely on non-incline benches (hip thrust, bulgarian)', () => {
-    for (const id of [
-      'ex_bulgarian_split_squat',
-      'ex_affondi_bulgari_bilanciere',
-      'ex_hip_thrust_bil',
-      'ex_hip_thrust_monopodalico',
-      'ex_rematore_manubrio_singolo',
-    ]) {
+    for (const id of ['142', '24', '153', '47', '225']) {
       const ex = getEx(id);
       const ov = { ...getDefaultOverridesForExercise(ex), benchInclineDeg: 45 };
       const { pose } = solveMotionPose3D(ex, 0.5, { overrides: ov });
@@ -408,7 +402,7 @@ async function main() {
   });
 
   await runCase('A-Editor', 'A23: Cable pulley Y & tower X full sweep on dual & single cable exercises', () => {
-    for (const id of ['ex_croci_cavi_bassi', 'ex_pushdown_cavo_corda', 'ex_face_pull_cavo', 'ex_pullover_cavo_corda']) {
+    for (const id of ['72', '184', '95', '58']) {
       const ex = getEx(id);
       const base = getDefaultOverridesForExercise(ex);
       for (const py of [-0.6, 0, 0.6]) {
@@ -423,7 +417,7 @@ async function main() {
   });
 
   await runCase('A-Editor', 'A24: Execution modes (alternating, unilateral L/R) on dumbbell & cable exercises', () => {
-    for (const id of ['ex_curl_inclinata_man', 'ex_spinte_inclinata_man', 'ex_croci_cavi_bassi']) {
+    for (const id of ['115', '2', '72']) {
       const ex = getEx(id);
       const base = getDefaultOverridesForExercise(ex);
       for (const mode of ['alternating', 'unilateral_left', 'unilateral_right'] as const) {
@@ -436,7 +430,7 @@ async function main() {
   });
 
   await runCase('A-Editor', 'A25: Execution modes on barbell auto-convert cleanly to dumbbells without piercing', () => {
-    const ex = getEx('ex_panca_piana_bil');
+    const ex = getEx('1');
     const base = getDefaultOverridesForExercise(ex);
     for (const mode of ['alternating', 'unilateral_left', 'unilateral_right'] as const) {
       const { pose } = solveMotionPose3D(ex, 0.25, {
@@ -452,21 +446,21 @@ async function main() {
   // MODE B: Variant Generator, Preset Effect Verification & QA Lifecycle (20)
   // =========================================================================
   const presetTestMatrix: Array<[string, string, string]> = [
-    ['B01', 'ex_panca_piana_bil', 'incline_15'],
-    ['B02', 'ex_panca_piana_bil', 'incline_30'],
-    ['B03', 'ex_panca_piana_bil', 'incline_45'],
-    ['B04', 'ex_panca_piana_bil', 'close_grip'],
-    ['B05', 'ex_panca_piana_bil', 'wide_grip'],
-    ['B06', 'ex_panca_piana_bil', 'paused_bottom'],
-    ['B07', 'ex_back_squat_bil', 'slow_eccentric'],
-    ['B08', 'ex_panca_piana_bil', 'dumbbells_swap'],
-    ['B09', 'ex_panca_piana_bil', 'smith_swap'],
-    ['B10', 'ex_back_squat_bil', 'smith_swap'],
-    ['B11', 'ex_panca_piana_bil', 'alternating'],
-    ['B12', 'ex_curl_inclinata_man', 'unilateral_right'],
-    ['B13', 'ex_panca_piana_bil', 'lengthened_partials'],
-    ['B14', 'ex_rematore_bilanciere', 'close_grip'],
-    ['B15', 'ex_military_press_bil', 'dumbbells_swap'],
+    ['B01', '1', 'incline_15'],
+    ['B02', '1', 'incline_30'],
+    ['B03', '1', 'incline_45'],
+    ['B04', '1', 'close_grip'],
+    ['B05', '1', 'wide_grip'],
+    ['B06', '1', 'paused_bottom'],
+    ['B07', '17', 'slow_eccentric'],
+    ['B08', '1', 'dumbbells_swap'],
+    ['B09', '1', 'smith_swap'],
+    ['B10', '17', 'smith_swap'],
+    ['B11', '1', 'alternating'],
+    ['B12', '115', 'unilateral_right'],
+    ['B13', '1', 'lengthened_partials'],
+    ['B14', '7', 'close_grip'],
+    ['B15', '9', 'dumbbells_swap'],
   ];
 
   for (const [code, exId, presetId] of presetTestMatrix) {
@@ -542,7 +536,7 @@ async function main() {
   }
 
   await runCase('B-Variants', 'B16: Rapid back-to-back createVariantRecord in same ms generates unique IDs', () => {
-    const parent = makeRecord('ex_panca_piana_bil');
+    const parent = makeRecord('1');
     const v1 = createVariantRecord(parent, {
       name: 'Panca Test',
       variantLabel: 'Test',
@@ -557,7 +551,7 @@ async function main() {
   });
 
   await runCase('B-Variants', 'B17: Barbell alternating/unilateral variant updates equipment label consistently', () => {
-    const parent = makeRecord('ex_panca_piana_bil');
+    const parent = makeRecord('1');
     const altPreset = VARIANT_PRESETS.find((p) => p.id === 'alternating')!;
     const resolvedEquipment =
       altPreset.equipmentOverride ??
@@ -589,7 +583,7 @@ async function main() {
     assert(bumpVersionString('1.0') === '1.1', '1.0 -> 1.1 failed');
     assert(bumpVersionString('2.9') === '2.10', '2.9 -> 2.10 failed');
     assert(bumpVersionString('invalid') === '1.1', 'invalid fallback failed');
-    const rec = makeRecord('ex_back_squat_bil');
+    const rec = makeRecord('17');
     const h1 = computeRecordHash(rec);
     rec.lastExportedHash = h1;
     assert(!isChangedSinceLastExport(rec), 'Unchanged record flagged as changed');
@@ -599,7 +593,7 @@ async function main() {
   });
 
   await runCase('B-Variants', 'B20: Status transition draft -> auto_passed -> reviewed -> approved', () => {
-    const parent = makeRecord('ex_panca_piana_bil');
+    const parent = makeRecord('1');
     const v = createVariantRecord(parent, {
       name: 'Panca Inclinata 30° Test',
       variantLabel: 'Inclinata 30°',
@@ -618,21 +612,21 @@ async function main() {
   // MODE C: Anatomical Proportions, Sex Profiles & Extreme Geometry Safety (15)
   // =========================================================================
   const anatomyProfiles: Array<[string, Partial<AnatomyConfig>, string]> = [
-    ['C01', { sex: 'female', heightScale: 0.88 }, 'ex_back_squat_bil'],
-    ['C02', { sex: 'male', heightScale: 1.14 }, 'ex_back_squat_bil'],
-    ['C03', { femurRatio: 1.18, tibiaRatio: 0.85 }, 'ex_stacco_terra_conv'],
-    ['C04', { femurRatio: 0.85, tibiaRatio: 1.18 }, 'ex_leg_press_45'],
-    ['C05', { humerusRatio: 1.18, forearmRatio: 1.18 }, 'ex_panca_piana_bil'],
-    ['C06', { humerusRatio: 0.85, forearmRatio: 0.85 }, 'ex_curl_panca_scott'],
-    ['C07', { sex: 'female', heightScale: 0.88, femurRatio: 0.85, tibiaRatio: 0.85 }, 'ex_hip_thrust_bil'],
-    ['C08', { sex: 'male', heightScale: 1.14, humerusRatio: 1.18 }, 'ex_trazioni_prone'],
-    ['C09', { sex: 'female', heightScale: 0.9, forearmRatio: 1.15 }, 'ex_pushdown_cavo_corda'],
-    ['C10', { sex: 'male', heightScale: 1.12, femurRatio: 1.15 }, 'ex_bulgarian_split_squat'],
-    ['C11', { displayMode: 'skeleton', showEquipment: false }, 'ex_military_press_bil'],
-    ['C12', { displayMode: 'simplified', showPrimaryMuscles: false, showSecondaryMuscles: true }, 'ex_rematore_bilanciere'],
-    ['C13', { displayMode: 'xray', transparentGroups: ['pectorals', 'deltoids', 'quadriceps'] }, 'ex_panca_inclinata_bil'],
-    ['C14', { sex: 'female', heightScale: 0.88, humerusRatio: 1.18, forearmRatio: 0.85 }, 'ex_alzate_laterali_cavo'],
-    ['C15', { sex: 'male', heightScale: 1.14, femurRatio: 0.85, tibiaRatio: 1.18 }, 'ex_crunch_gambe_90_corpo'],
+    ['C01', { sex: 'female', heightScale: 0.88 }, '17'],
+    ['C02', { sex: 'male', heightScale: 1.14 }, '17'],
+    ['C03', { femurRatio: 1.18, tibiaRatio: 0.85 }, '53'],
+    ['C04', { femurRatio: 0.85, tibiaRatio: 1.18 }, '144'],
+    ['C05', { humerusRatio: 1.18, forearmRatio: 1.18 }, '1'],
+    ['C06', { humerusRatio: 0.85, forearmRatio: 0.85 }, '111'],
+    ['C07', { sex: 'female', heightScale: 0.88, femurRatio: 0.85, tibiaRatio: 0.85 }, '24'],
+    ['C08', { sex: 'male', heightScale: 1.14, humerusRatio: 1.18 }, '8'],
+    ['C09', { sex: 'female', heightScale: 0.9, forearmRatio: 1.15 }, '184'],
+    ['C10', { sex: 'male', heightScale: 1.12, femurRatio: 1.15 }, '142'],
+    ['C11', { displayMode: 'skeleton', showEquipment: false }, '9'],
+    ['C12', { displayMode: 'simplified', showPrimaryMuscles: false, showSecondaryMuscles: true }, '7'],
+    ['C13', { displayMode: 'xray', transparentGroups: ['pectorals', 'deltoids', 'quadriceps'] }, '3'],
+    ['C14', { sex: 'female', heightScale: 0.88, humerusRatio: 1.18, forearmRatio: 0.85 }, '87'],
+    ['C15', { sex: 'male', heightScale: 1.14, femurRatio: 0.85, tibiaRatio: 1.18 }, '162'],
   ];
 
   for (const [code, anatPatch, exId] of anatomyProfiles) {
@@ -650,14 +644,7 @@ async function main() {
   // =========================================================================
   // MODE D: Universal Exporters (JSON, HTML, GLB, ZIP), Patches & Backup (20)
   // =========================================================================
-  const exportTestIds = [
-    'ex_panca_piana_bil',
-    'ex_back_squat_bil',
-    'ex_curl_inclinata_man',
-    'ex_croci_cavi_bassi',
-    'ex_leg_press_45',
-    'ex_crunch_gambe_90_corpo',
-  ];
+  const exportTestIds = ['1', '17', '115', '72', '144', '162'];
 
   for (let i = 0; i < exportTestIds.length; i++) {
     const exId = exportTestIds[i];
@@ -674,7 +661,7 @@ async function main() {
   }
 
   await runCase('D-Export', 'D07: Standalone HTML export valid & escapes XSS/script-closing tags', async () => {
-    const rec = makeRecord('ex_panca_piana_bil');
+    const rec = makeRecord('1');
     rec.exercise = {
       ...rec.exercise,
       name: 'Panca </script><img src=x onerror=alert(1)> "Test" & Co',
@@ -687,7 +674,7 @@ async function main() {
   });
 
   await runCase('D-Export', 'D08: Standalone HTML embeds valid JSON package', async () => {
-    const rec = makeRecord('ex_stacco_terra_conv');
+    const rec = makeRecord('53');
     const pkg = buildFerroAnimationPackage(rec.exercise);
     const html = buildStandaloneAnimationHtml(pkg);
     assert(html.includes(pkg.id), 'Package ID missing in HTML');
@@ -695,9 +682,9 @@ async function main() {
   });
 
   for (const [code, exId] of [
-    ['D09', 'ex_panca_piana_bil'],
-    ['D10', 'ex_croci_cavi_bassi'],
-    ['D11', 'ex_leg_press_45'],
+    ['D09', '1'],
+    ['D10', '72'],
+    ['D11', '144'],
   ] as const) {
     await runCase('D-Export', `${code}: Animated GLB binary header & non-empty payload (${exId})`, async () => {
       const rec = makeRecord(exId);
@@ -716,7 +703,7 @@ async function main() {
   }
 
   await runCase('D-Export', 'D12: GymEngine ZIP bundle (JSON format) includes manifest.json + ATTRIBUTION.txt', async () => {
-    const recs = [makeRecord('ex_panca_piana_bil'), makeRecord('ex_back_squat_bil'), makeRecord('ex_crunch_gambe_90_corpo')];
+    const recs = [makeRecord('1'), makeRecord('17'), makeRecord('162')];
     const { blob, filename, exportedHashes } = await exportGymEngineBundleZip(
       recs,
       { ...DEFAULT_EXPORT_CONFIG, format: 'json' },
@@ -733,7 +720,7 @@ async function main() {
   });
 
   await runCase('D-Export', 'D13: GymEngine ZIP bundle with HTML format works without canvas', async () => {
-    const recs = [makeRecord('ex_curl_bilanciere_ez'), makeRecord('ex_hip_thrust_bil')];
+    const recs = [makeRecord('107'), makeRecord('24')];
     const { blob, exportedHashes } = await exportGymEngineBundleZip(
       recs,
       { ...DEFAULT_EXPORT_CONFIG, format: 'html' },
@@ -745,7 +732,7 @@ async function main() {
   });
 
   await runCase('D-Export', 'D14: buildGitHubCommitFile outputs valid TS with parseable JSON array', () => {
-    const recs = [makeRecord('ex_panca_piana_bil')];
+    const recs = [makeRecord('1')];
     recs[0].status = 'approved';
     const ts = buildGitHubCommitFile(recs);
     assert(ts.includes('VERIFIED_MOTION_OVERRIDES'), 'Missing export constant');
@@ -753,13 +740,13 @@ async function main() {
     const jsonStart = ts.indexOf(marker) + 2;
     const jsonEnd = ts.lastIndexOf(']');
     const arr = JSON.parse(ts.slice(jsonStart, jsonEnd + 1));
-    assert(Array.isArray(arr) && arr.length === 1 && arr[0].id === 'ex_panca_piana_bil', 'Invalid commit file array');
+    assert(Array.isArray(arr) && arr.length === 1 && arr[0].id === '1', 'Invalid commit file array');
   });
 
   await runCase('D-Export', 'D15: Workspace backup & import round-trip preserves variants & unmodified built-in flags', () => {
     localStorage.clear();
     const initial = loadMotionCatalog();
-    const parent = initial.find((r) => r.exercise.id === 'ex_panca_piana_bil')!;
+    const parent = initial.find((r) => r.exercise.id === '1')!;
     const variant = createVariantRecord(parent, {
       name: 'Panca Backup Test',
       variantLabel: 'Backup',
@@ -768,7 +755,7 @@ async function main() {
     const backup = buildWorkspaceBackupJson([variant, ...initial]);
     const restored = importWorkspaceBackupOrPatch(backup, initial);
     assert(restored.records.some((r) => r.exercise.id === variant.exercise.id), 'Custom variant lost on restore');
-    const restoredFlagship = restored.records.find((r) => r.exercise.id === 'ex_panca_piana_bil')!;
+    const restoredFlagship = restored.records.find((r) => r.exercise.id === '1')!;
     assert(
       !restoredFlagship.modified,
       'Unmodified built-in flagship was falsely marked modified=true after backup restore!'
@@ -778,16 +765,16 @@ async function main() {
   await runCase('D-Export', 'D16: Community .patch.json import updates target & sets status=draft', () => {
     localStorage.clear();
     const initial = loadMotionCatalog();
-    const base = getDefaultOverridesForExercise(getEx('ex_back_squat_bil'));
+    const base = getDefaultOverridesForExercise(getEx('17'));
     const patchJson = JSON.stringify({
       contributionType: 'biomechanical_correction',
-      exerciseId: 'ex_back_squat_bil',
+      exerciseId: '17',
       proposedSummary: 'Ridotta inclinazione busto in buca',
       overrides: { ...base, torsoLeanOffsetDeg: -6 },
     });
     const res = importWorkspaceBackupOrPatch(patchJson, initial);
-    assert(res.importedCount === 1 && res.focusExerciseId === 'ex_back_squat_bil', 'Patch metadata wrong');
-    const updated = res.records.find((r) => r.exercise.id === 'ex_back_squat_bil')!;
+    assert(res.importedCount === 1 && res.focusExerciseId === '17', 'Patch metadata wrong');
+    const updated = res.records.find((r) => r.exercise.id === '17')!;
     assert(updated.status === 'draft', 'Patched record should move to draft');
     assert(updated.modified, 'Patched record should be marked modified');
     assert(updated.overrides.torsoLeanOffsetDeg === -6, 'Patch override value not applied');
@@ -796,15 +783,15 @@ async function main() {
   await runCase('D-Export', 'D17: Community .patch.json with unchanged default overrides marks modified=false', () => {
     localStorage.clear();
     const initial = loadMotionCatalog();
-    const base = getDefaultOverridesForExercise(getEx('ex_back_squat_bil'));
+    const base = getDefaultOverridesForExercise(getEx('17'));
     const patchJson = JSON.stringify({
       contributionType: 'biomechanical_correction',
-      exerciseId: 'ex_back_squat_bil',
+      exerciseId: '17',
       proposedSummary: 'Nessun cambio geometrico',
       overrides: base,
     });
     const res = importWorkspaceBackupOrPatch(patchJson, initial);
-    const updated = res.records.find((r) => r.exercise.id === 'ex_back_squat_bil')!;
+    const updated = res.records.find((r) => r.exercise.id === '17')!;
     assert(!updated.modified, 'No-op patch with default curves was falsely marked modified=true!');
   });
 
@@ -842,7 +829,7 @@ async function main() {
   await runCase('D-Export', 'D20: Backup re-import updates existing custom variant without duplicating it', () => {
     localStorage.clear();
     const initial = loadMotionCatalog();
-    const parent = initial.find((r) => r.exercise.id === 'ex_panca_piana_bil')!;
+    const parent = initial.find((r) => r.exercise.id === '1')!;
     const variant = createVariantRecord(parent, {
       name: 'Panca Reimport',
       variantLabel: 'Reimport',
@@ -856,7 +843,7 @@ async function main() {
   });
 
   // =========================================================================
-  // MODE E: Persistence, Recovery, Filtering & Full 223-Exercise Audit (20)
+  // MODE E: Persistence, Recovery, Filtering & Full 234-Exercise Audit (20)
   // =========================================================================
   await runCase('E-System', 'E01: loadMotionCatalog recovers cleanly from corrupted localStorage JSON', () => {
     localStorage.setItem('ferro_motion_catalog_v1', '{CORRUPT_JSON!!!');
@@ -870,7 +857,7 @@ async function main() {
       JSON.stringify({
         customVariants: [],
         patchesById: {
-          ex_panca_piana_bil: {
+          '1': {
             version: '1.3',
             status: 'reviewed',
             reviewerNote: 'Legacy patch',
@@ -881,7 +868,7 @@ async function main() {
       })
     );
     const recs = loadMotionCatalog();
-    const bench = recs.find((r) => r.exercise.id === 'ex_panca_piana_bil')!;
+    const bench = recs.find((r) => r.exercise.id === '1')!;
     assert(bench.version === '1.3' && bench.overrides.romScale === 1.05, 'Legacy patch not loaded');
     assert(
       Object.keys(bench.overrides.parameterCurves ?? {}).length > 0,
@@ -892,7 +879,7 @@ async function main() {
   await runCase('E-System', 'E03: saveMotionCatalog + loadMotionCatalog full round-trip', () => {
     localStorage.clear();
     const initial = loadMotionCatalog();
-    const target = initial.find((r) => r.exercise.id === 'ex_military_press_bil')!;
+    const target = initial.find((r) => r.exercise.id === '9')!;
     const edited: MotionExerciseRecord = {
       ...target,
       version: '1.4',
@@ -904,12 +891,12 @@ async function main() {
     const next = initial.map((r) => (r.exercise.id === edited.exercise.id ? edited : r));
     saveMotionCatalog(next);
     const reloaded = loadMotionCatalog();
-    const found = reloaded.find((r) => r.exercise.id === 'ex_military_press_bil')!;
+    const found = reloaded.find((r) => r.exercise.id === '9')!;
     assert(found.version === '1.4' && found.status === 'approved', 'Metadata lost in localStorage');
     assert(Math.abs(found.overrides.lumbarArchOffsetM - 0.04) < 1e-6, 'lumbarArchOffsetM lost in localStorage');
   });
 
-  await runCase('E-System', 'E04: All 223 built-in exercise IDs & names are strictly unique', () => {
+  await runCase('E-System', 'E04: All 234 GymEngine exercise IDs & names are strictly unique and aligned', () => {
     const ids = new Set<string>();
     const names = new Set<string>();
     for (const ex of BUILT_IN_EXERCISES) {
@@ -918,7 +905,10 @@ async function main() {
       ids.add(ex.id);
       names.add(ex.name.toLowerCase());
     }
-    assert(BUILT_IN_EXERCISES.length === 223, `Expected 223 exercises, got ${BUILT_IN_EXERCISES.length}`);
+    assert(BUILT_IN_EXERCISES.length === 234, `Expected 234 GymEngine exercises, got ${BUILT_IN_EXERCISES.length}`);
+    assert(getEx('1').name === 'Panca piana bilanciere', 'ID 1 name mismatch');
+    assert(getEx('238').name === 'panca piana bilanciere fermo al petto', 'ID 238 name mismatch');
+    assert(getEx('247').name === 'Squat con pausa 3 secondi in buca', 'ID 247 name mismatch');
   });
 
   await runCase('E-System', 'E05: Every built-in exercise has pre-populated multi-point curves', () => {
@@ -936,7 +926,7 @@ async function main() {
     assert(modCount === 0, `${modCount} built-in exercises falsely marked modified=true on clean load`);
   });
 
-  // E07..E14: Partitioned biomechanical audit across all 223 exercises (8 batches)
+  // E07..E14: Partitioned biomechanical audit across all 234 exercises (8 batches)
   const batchSize = Math.ceil(BUILT_IN_EXERCISES.length / 8);
   for (let b = 0; b < 8; b++) {
     const slice = BUILT_IN_EXERCISES.slice(b * batchSize, (b + 1) * batchSize);
@@ -1007,7 +997,7 @@ async function main() {
     });
   }
 
-  await runCase('E-System', 'E19: Real-time solver performance (< 2ms avg per pose across 223 exercises)', () => {
+  await runCase('E-System', 'E19: Real-time solver performance (< 2ms avg per pose across 234 exercises)', () => {
     const start = performance.now();
     for (const ex of BUILT_IN_EXERCISES) {
       solveMotionPose3D(ex, 0.5, { overrides: getDefaultOverridesForExercise(ex) });
@@ -1022,7 +1012,7 @@ async function main() {
     );
     assert(multiTokenMatches.length >= 3, `Expected >= 3 matches for "panca bil", got ${multiTokenMatches.length}`);
     assert(
-      matchesSearchQuery('inclinatà manubri', 'Spinte su Panca Inclinata con Manubri', 'Manubri'),
+      matchesSearchQuery('inclinatà manubri', 'Panca inclinata manubri', 'Manubri'),
       'Accent-insensitive search failed'
     );
 
@@ -1039,8 +1029,8 @@ async function main() {
     // Verify pre-reviewed flagship IDs are all valid built-in exercises
     localStorage.clear();
     const cleanRecs = loadMotionCatalog();
-    const trazioni = cleanRecs.find((r) => r.exercise.id === 'ex_trazioni_prone')!;
-    assert(trazioni.status === 'reviewed', `Expected ex_trazioni_prone status=reviewed, got ${trazioni.status}`);
+    const trazioni = cleanRecs.find((r) => r.exercise.id === '8')!;
+    assert(trazioni.status === 'reviewed', `Expected ID 8 (Trazioni) status=reviewed, got ${trazioni.status}`);
   });
 
   // =========================================================================

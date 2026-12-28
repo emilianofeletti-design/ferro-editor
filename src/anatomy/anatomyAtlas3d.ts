@@ -1545,16 +1545,17 @@ export function updateAnatomyAtlasRig(
   // 5) Display Mode & Dynamic Muscle Illumination (Primary 1.0x vs Auxiliary 0.5x)
   // Exclude lumbar erector spinae on chest-supported, seated, pull-up, shrug, and upper-back isolation movements
   // where the torso is braced or not loaded in spinal flexion (keep erectors active on unsupported hip hinges & standing rows).
+  const poseId = exercise.sourcePoseId ?? exercise.id;
   const isSpinalErectorExercise =
-    exercise.id === 'ex_rematore_bilanciere' ||
-    exercise.id === 'ex_tbar_row_bil' ||
-    exercise.id === 'ex_stacco_rumeno_bil' ||
-    exercise.id === 'ex_stacco_terra_conv' ||
-    exercise.id === 'ex_stacco_sumo_bil' ||
-    exercise.id === 'ex_rdl_manubri' ||
-    exercise.id === 'ex_good_morning_bil' ||
-    exercise.id === 'ex_back_extension_45' ||
-    exercise.id === 'ex_cable_pull_through' ||
+    poseId === 'ex_rematore_bilanciere' ||
+    poseId === 'ex_tbar_row_bil' ||
+    poseId === 'ex_stacco_rumeno_bil' ||
+    poseId === 'ex_stacco_terra_conv' ||
+    poseId === 'ex_stacco_sumo_bil' ||
+    poseId === 'ex_rdl_manubri' ||
+    poseId === 'ex_good_morning_bil' ||
+    poseId === 'ex_back_extension_45' ||
+    poseId === 'ex_cable_pull_through' ||
     exercise.movementPattern === 'Accosciata (Knee-Dominant)' ||
     exercise.movementPattern === "Cerniera d'Anca (Hip Hinge)";
   const isChestSupportedTorso =

@@ -130,7 +130,7 @@ export function runBiomechanicalAudit(
   // Coherence check: Smith / Multipower equipment consistency on built-in definitions
   if (
     !record.parentExerciseId &&
-    (ex.id.includes('_smith') || /multipower|smith/i.test(ex.name)) &&
+    (ex.id.includes('_smith') || record.sourcePoseId.includes('_smith') || /multipower|smith/i.test(ex.name)) &&
     ex.equipment !== 'Multipower (Smith)'
   ) {
     coherenceOk = false;

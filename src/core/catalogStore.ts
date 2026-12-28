@@ -84,31 +84,31 @@ interface PersistedOverlay {
 }
 
 const PRE_APPROVED_FLAGSHIP_IDS = new Set([
-  'ex_panca_piana_bil',
-  'ex_back_squat_bil',
-  'ex_stacco_terra_conv',
-  'ex_military_press_bil',
-  'ex_rematore_bilanciere',
-  'ex_lat_machine_larga',
-  'ex_hip_thrust_bil',
-  'ex_curl_bilanciere_ez',
-  'ex_pushdown_cavo_corda',
-  'ex_leg_press_45',
-  'ex_alzate_laterali_man',
-  'ex_stacco_rumeno_bil',
+  '1',   // Panca piana bilanciere
+  '17',  // Squat
+  '53',  // Stacco da terra
+  '9',   // Military press
+  '7',   // Rematore bilanciere
+  '5',   // Lat machine
+  '24',  // Hip thrust
+  '107', // Curl bilanciere EZ
+  '184', // push down corda
+  '144', // Leg press 45°
+  '10',  // Alzate laterali
+  '22',  // Stacco rumeno
 ]);
 
 const PRE_REVIEWED_IDS = new Set([
-  'ex_panca_inclinata_bil',
-  'ex_panca_piana_man',
-  'ex_front_squat_bil',
-  'ex_bulgarian_split_squat',
-  'ex_dip_parallele',
-  'ex_trazioni_prone',
-  'ex_leg_extension',
-  'ex_lying_leg_curl',
-  'ex_face_pull_cavo',
-  'ex_pulley_basso_bilaterale',
+  '3',   // Panca inclinata bilanciere
+  '63',  // Panca piana manubri
+  '140', // Squat frontale
+  '142', // Squat bulgaro unilaterale
+  '67',  // Dip alle parallele
+  '8',   // Trazioni
+  '21',  // Leg extension
+  '150', // Leg curl prone
+  '95',  // Facepull corda
+  '6',   // Pulley basso
 ]);
 
 function cloneParameterCurves(
@@ -169,7 +169,7 @@ function createInitialRecord(ex: Exercise): MotionExerciseRecord {
 
   return {
     exercise: ex,
-    sourcePoseId: ex.id,
+    sourcePoseId: ex.sourcePoseId ?? ex.id,
     version: initialStatus === 'approved' ? '1.2' : '1.0',
     status: initialStatus,
     reviewerNote:

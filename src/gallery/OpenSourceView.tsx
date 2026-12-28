@@ -27,7 +27,7 @@ const MODULES = [
   { name: 'core', desc: 'Motore biomeccanico, cinematica inversa 2-bone, tempo a 4 fasi e solver collisioni' },
   { name: 'anatomy', desc: 'Atlante anatomico BodyParts3D, proporzioni antropometriche, modalità visive e trasparenze' },
   { name: 'equipment', desc: 'Attrezzature 3D parametriche: bilancieri, EZ, manubri, panche, cavi, Multipower e macchine' },
-  { name: 'exercises', desc: 'Oltre 223 definizioni esercizi con metadati muscolari e preset di generazione varianti' },
+  { name: 'exercises', desc: '234 definizioni esercizi allineate al catalogo GymEngine con metadati muscolari e preset varianti' },
   { name: 'editor', desc: 'Editor biomeccanico visuale con timeline inferiore, gizmo 3D e curva di tensione' },
   { name: 'player', desc: 'Visualizzatore 3D WebGL integrabile con orbit camera, ghost diff, riquadro 1:1 e traiettorie' },
   { name: 'exporters', desc: 'Esportazione universale e rilascio GymEngine ZIP + manifest.json con tracciamento hash' },
