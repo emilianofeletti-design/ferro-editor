@@ -335,7 +335,8 @@ function buildUprightTorso(pelvis: Vec3, leanForwardDeg: number, headTiltDeg = 0
   const rad = (leanForwardDeg * Math.PI) / 180;
   const upDir = v3(Math.sin(rad), Math.cos(rad), 0);
   const neckBase = add(pelvis, scale(upDir, SEG.torso));
-  const headRad = ((leanForwardDeg * 0.55 + headTiltDeg) * Math.PI) / 180;
+  // Neutral physiological cervical alignment inline with thoracic spine (headTiltDeg = 0 -> collinear with spine)
+  const headRad = ((leanForwardDeg + headTiltDeg) * Math.PI) / 180;
   const head = add(neckBase, scale(v3(Math.sin(headRad), Math.cos(headRad), 0), SEG.head));
   const shCenter = add(pelvis, scale(upDir, SEG.torso - 0.04));
   const shoulders = pair(shCenter.x, shCenter.y, SEG.shoulderHalfW);
@@ -2012,7 +2013,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       stretchFactor = 1 - d;
       stretchAtHalf = false;
       const pelvis = v3(-0.18, 0.62, 0);
-      const torso = buildUprightTorso(pelvis, 56, -18);
+      const torso = buildUprightTorso(pelvis, 56);
       const legs = solveProneInclineLegs(torso.hips);
 
       const shX = torso.shoulders.right.x;
@@ -2105,7 +2106,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       const benchY = 0.45;
       // Realistic bench tripod: pelvis height keeps right leg planted flat on floor while left thigh & shin match exact SEG lengths
       const pelvis = v3(-0.22, benchY + 0.39, 0.06);
-      const torso = buildUprightTorso(pelvis, 78, -14);
+      const torso = buildUprightTorso(pelvis, 78);
       const leftKneeY = benchY + 0.055;
       const leftKneeZ = -0.07;
       const lDy = leftKneeY - torso.hips.left.y;
@@ -2194,7 +2195,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       const legUp = v3(legDir.y, -legDir.x, 0);
 
       const pelvis = v3(0.02, 0.78, 0);
-      const torso = buildUprightTorso(pelvis, 46, -18);
+      const torso = buildUprightTorso(pelvis, 46);
       const csDz = 0.16 - SEG.hipHalfW;
       const csThighPlanar = Math.sqrt(SEG.thigh * SEG.thigh - csDz * csDz);
       const knees = pair(
@@ -2285,7 +2286,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     // Pendlay row: deep ~76° hip hinge with knees softly bent so barbell starts cleanly near mid-shin/floor
     const pelvis = isPendlay ? v3(-0.26, 0.74, 0) : v3(-0.18, 0.80, 0);
     const leanDeg = isPullover ? 40 : isPendlay ? 76 : 56;
-    const torso = buildUprightTorso(pelvis, leanDeg, isPendlay ? -22 : -18);
+    const torso = buildUprightTorso(pelvis, leanDeg);
     const ankles = pair(isPendlay ? -0.02 : 0.02, 0.06, isTbar ? 0.24 : 0.17);
     const legs = solveSymmetricLegs(torso.hips, ankles, v3(1, 0.25, 0), 0);
 
@@ -2572,7 +2573,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.18, 0.62, 0);
-    const torso = buildUprightTorso(pelvis, 56, -18);
+    const torso = buildUprightTorso(pelvis, 56);
     const legs = solveProneInclineLegs(torso.hips);
 
     const elevDeg = lerp(-84, 6, d);
@@ -4878,7 +4879,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
       stretchFactor = 1 - d;
       stretchAtHalf = false;
       const pelvis = v3(-0.18, 0.62, 0);
-      const torso = buildUprightTorso(pelvis, 50, -16);
+      const torso = buildUprightTorso(pelvis, 50);
       const legs = solveProneInclineLegs(torso.hips);
 
       const uRad = (-88 * Math.PI) / 180;
@@ -5915,7 +5916,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.18, 0.78, 0);
-    const torso = buildUprightTorso(pelvis, 72, -16);
+    const torso = buildUprightTorso(pelvis, 72);
     const legs = solveSymmetricLegs(torso.hips, pair(-0.02, 0.06, 0.17), v3(1, 0.12, 0), 0);
 
     const elevDeg = lerp(-86, 4, d);
@@ -6412,7 +6413,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.16, 0.77, 0);
-    const torso = buildUprightTorso(pelvis, 34, -8);
+    const torso = buildUprightTorso(pelvis, 34);
     // Split stance: opposite (LEFT) leg forward braced, working-side (RIGHT) leg anchored back
     const legL = solveIK3D(torso.hips.left, v3(0.18, 0.06, -0.17), SEG.thigh, SEG.shin, v3(1, 0.25, -0.08));
     const legR = solveIK3D(torso.hips.right, v3(-0.34, 0.06, 0.17), SEG.thigh, SEG.shin, v3(1, 0.12, 0.08));
@@ -6491,7 +6492,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.18, 0.77, 0);
-    const torso = buildUprightTorso(pelvis, 50, -12);
+    const torso = buildUprightTorso(pelvis, 50);
     const legs = solveSymmetricLegs(torso.hips, pair(-0.02, 0.06, 0.18), v3(1, 0.15, 0), 0);
 
     // Strictly vertical Smith bar path gliding up to lower ribcage
@@ -7508,7 +7509,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.28, 0.72, 0);
-    const torso = buildUprightTorso(pelvis, 79, -16);
+    const torso = buildUprightTorso(pelvis, 79);
     const legs = solveSymmetricLegs(torso.hips, pair(-0.02, 0.06, 0.19), v3(1, 0.18, 0), 0);
 
     const barX = torso.shoulders.left.x - 0.02;
@@ -7552,7 +7553,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.24, 0.75, 0);
-    const torso = buildUprightTorso(pelvis, 62, -13);
+    const torso = buildUprightTorso(pelvis, 62);
     const legs = solveSymmetricLegs(torso.hips, pair(-0.02, 0.06, 0.18), v3(1, 0.16, 0), 0);
 
     const barX = lerp(torso.shoulders.left.x, pelvis.x + 0.23, d);
@@ -7741,7 +7742,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.18, 0.62, 0);
-    const torso = buildUprightTorso(pelvis, 56, -18);
+    const torso = buildUprightTorso(pelvis, 56);
     const legs = solveProneInclineLegs(torso.hips);
 
     // Arms sweep forward-upward along a 35° Y diagonal from hanging down (-78°) to inline with inclined torso (+38°)
@@ -8655,7 +8656,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.22, 0.74, -0.02);
-    const torso = buildUprightTorso(pelvis, 56, -10);
+    const torso = buildUprightTorso(pelvis, 56);
     const legL = solveIK3D(torso.hips.left, v3(0.10, 0.06, -0.22), SEG.thigh, SEG.shin, v3(1, 0.20, -0.14));
     const legR = solveIK3D(torso.hips.right, v3(-0.34, 0.06, 0.20), SEG.thigh, SEG.shin, v3(1, 0.20, 0.14));
     const ankles = { left: legL.end, right: legR.end };
@@ -9452,7 +9453,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchAtHalf = false;
     const seatY = 0.42;
     const pelvis = v3(-0.08, seatY + 0.09, 0);
-    const torso = buildUprightTorso(pelvis, 58, 12);
+    const torso = buildUprightTorso(pelvis, 58, 4);
     const legL = solveIK3D(torso.hips.left, v3(0.24, 0.06, -0.26), SEG.thigh, SEG.shin, v3(0.86, 0.16, -0.48));
     const legR = solveIK3D(torso.hips.right, v3(0.24, 0.06, 0.28), SEG.thigh, SEG.shin, v3(0.86, 0.16, 0.48));
     const ankles = { left: legL.end, right: legR.end };
@@ -10058,7 +10059,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(-0.18, 0.62, 0);
-    const torso = buildUprightTorso(pelvis, 48, -18);
+    const torso = buildUprightTorso(pelvis, 48);
     const legs = solveProneInclineLegs(torso.hips);
 
     const shX = torso.shoulders.right.x;
@@ -11236,7 +11237,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
     stretchFactor = 1 - d;
     stretchAtHalf = false;
     const pelvis = v3(0.06, 0.76, 0);
-    const torso = buildUprightTorso(pelvis, 52, -12);
+    const torso = buildUprightTorso(pelvis, 52);
     const legL = solveIK3D(torso.hips.left, v3(0.42, 0.06, -0.18), SEG.thigh, SEG.shin, v3(1, 0.16, -0.10));
     const legR = solveIK3D(torso.hips.right, v3(-0.02, 0.06, 0.14), SEG.thigh, SEG.shin, v3(1, 0.16, 0.08));
     const ankles = { left: legL.end, right: legR.end };
@@ -12265,7 +12266,7 @@ export function solveExercisePose3D(exercise: Exercise, p: number): ExercisePose
   const pelvis = v3(ccHipX, ccHipY + 0.03, 0);
   // Anchored pelvis stays 100% still while the LUMBAR + THORACIC spine curls deeply into a C-shape toward knees!
   const leanDeg = lerp(10, 44, d);
-  const torso = buildUprightTorso(pelvis, leanDeg, lerp(0, 58, d));
+  const torso = buildUprightTorso(pelvis, leanDeg, lerp(0, 38, d));
   const wristsT = pair(torso.head.x + 0.01, torso.head.y - 0.05, 0.15);
   const arms = solveSymmetricArms(torso.shoulders, wristsT, v3(0.75, -0.50, -0.42), v3(0.75, -0.50, 0.42));
   const spineAng = Math.round(lerp(172, 98, d));

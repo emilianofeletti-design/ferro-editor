@@ -15,7 +15,7 @@ import {
   type MotionOverrideSpec,
 } from '../types/motion';
 import { getDefaultOverridesForExercise } from './defaultMultiPointCurves';
-import { isOverrideModified } from './motionEditorEngine';
+import { isOverrideModified, solveMotionPose3D } from './motionEditorEngine';
 
 const STORAGE_KEY = 'ferro_motion_catalog_v1';
 const ANATOMY_STORAGE_KEY = 'ferro_motion_anatomy_v1';
@@ -141,10 +141,27 @@ function cloneOverrides(o: MotionOverrideSpec): MotionOverrideSpec {
 }
 
 /**
- * Deterministic FNV-1a hash of an exercise's biomechanical parameters & version
- * so Ferro Motion can detect exactly which exercises changed since the last GymEngine export.
+ * Deterministic FNV-1a hash of an exercise's biomechanical parameters, version,
+ * and solved keyframe joint signature so Ferro Motion detects both config edits
+ * and solver-level biomechanical fixes for incremental GymEngine / media updates.
  */
 export function computeRecordHash(record: MotionExerciseRecord): string {
+  const q = (v: number) => Math.round(v * 200);
+  const samplePose = (u: number) => {
+    const { pose } = solveMotionPose3D(record.exercise, u, {
+      sourcePoseId: record.sourcePoseId,
+      overrides: record.overrides,
+    });
+    return [
+      q(pose.pelvisCenter.x), q(pose.pelvisCenter.y),
+      q(pose.neckBase.x), q(pose.neckBase.y),
+      q(pose.head.x), q(pose.head.y),
+      q(pose.shoulders.right.x), q(pose.shoulders.right.y), q(pose.shoulders.right.z),
+      q(pose.elbows.right.x), q(pose.elbows.right.y), q(pose.elbows.right.z),
+      q(pose.wrists.right.x), q(pose.wrists.right.y), q(pose.wrists.right.z),
+      q(pose.knees.right.x), q(pose.knees.right.y),
+    ];
+  };
   const payload = JSON.stringify({
     id: record.exercise.id,
     sourcePoseId: record.sourcePoseId,
@@ -152,6 +169,7 @@ export function computeRecordHash(record: MotionExerciseRecord): string {
     equipment: record.exercise.equipment,
     version: record.version,
     overrides: record.overrides,
+    poseSig: [samplePose(0), samplePose(0.5)],
   });
   let hash = 0x811c9dc5;
   for (let i = 0; i < payload.length; i++) {
