@@ -349,7 +349,7 @@ function syncHeldApparatusToWrists(pose: ExercisePose3D, arch: string, lockSmith
       pose.apparatus.machine.barCenter = { ...bar.center };
     }
   }
-  if (pose.apparatus.dumbbells) {
+  if (pose.apparatus.dumbbells && !pose.apparatus.dumbbells.fixedPosition) {
     if (Math.abs(pose.apparatus.dumbbells.left.x) < 20) {
       pose.apparatus.dumbbells.left = { ...pose.wrists.left };
     }
@@ -530,7 +530,10 @@ function resolveBenchAndPads(pose: ExercisePose3D, arch: string, opts?: PoseClea
     const isFixedCoreBench =
       arch === 'ex_crunch_inverso_panca' ||
       arch === 'ex_crunch_declinata' ||
-      arch === 'ex_iperestensioni_inversa_panca';
+      arch === 'ex_iperestensioni_inversa_panca' ||
+      arch === 'ex_abs_bench_stretch_crunch' ||
+      arch === 'ex_abs_dragon_flag_eccentric' ||
+      arch === 'ex_db_lying_leg_curl';
     if (!isFixedCoreBench && footEdgeSide < 0 && kneesDropTowardBench) {
       const desiredLeftEdge = b.kind === 'prone_pad' ? kneeX + 0.05 : hipX - 0.04;
       const desiredRightEdge = Math.max(pose.head.x + 0.06, shX + 0.30);
@@ -1099,7 +1102,7 @@ function resolveBarbellCollisions(pose: ExercisePose3D, arch: string, opts?: Pos
 // ---------------------------------------------------------------------------
 function resolveDumbbellCollisions(pose: ExercisePose3D, opts?: PoseClearanceOptions) {
   const dbs = pose.apparatus.dumbbells;
-  if (!dbs) return;
+  if (!dbs || dbs.fixedPosition) return;
   const upperArmLen = opts?.upperArmLen ?? 0.30;
   const forearmLen = opts?.forearmLen ?? 0.27;
   const maxReach = upperArmLen + forearmLen - 0.010;
@@ -1969,8 +1972,8 @@ export function auditPoseCollisions(pose: ExercisePose3D): CollisionIssue[] {
     }
   }
 
-  // 2. Dumbbells vs body
-  if (pose.apparatus.dumbbells) {
+  // 2. Dumbbells vs body (skip non-hand foot-clamped / pelvis-resting dumbbells)
+  if (pose.apparatus.dumbbells && !pose.apparatus.dumbbells.fixedPosition) {
     for (const side of ['left', 'right'] as const) {
       const db = pose.apparatus.dumbbells[side];
       if (Math.abs(db.x) >= 20) continue;

@@ -1,6 +1,7 @@
 import type { Exercise, MuscleGroup, MovementPattern, EquipmentType } from '../types/gym';
 import { EXTRA_ARCHETYPE_STUBS } from './extraPoseArchetypeMap';
 import { buildGymEngineCatalog } from './gymEngineCatalog';
+import { KINESIS_NATIVE_EXERCISES } from './kinesisNativeExercises';
 
 export const MUSCLE_GROUPS: MuscleGroup[] = [
   'Petto',
@@ -723,6 +724,10 @@ export const FERRO_ARCHETYPE_EXERCISES: Exercise[] = [
       'Evita di aggrapparti ai corrimano e mantieni il core attivo con cadenza costante.',
   },
   ...EXTRA_ARCHETYPE_STUBS,
+  ...KINESIS_NATIVE_EXERCISES,
 ];
 
-export const BUILT_IN_EXERCISES: Exercise[] = buildGymEngineCatalog(FERRO_ARCHETYPE_EXERCISES);
+export const BUILT_IN_EXERCISES: Exercise[] = [
+  ...buildGymEngineCatalog(FERRO_ARCHETYPE_EXERCISES),
+  ...KINESIS_NATIVE_EXERCISES,
+];

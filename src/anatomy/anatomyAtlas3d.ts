@@ -543,6 +543,8 @@ export interface AnatomyAtlasRig {
   sledMesh: THREE.Mesh;
   cableLines: THREE.Mesh[];
   pulleyKnobs: THREE.Mesh[];
+  bandSegments: THREE.Mesh[];
+  bandAnchorMesh: THREE.Mesh;
   machinesRig: GymMachinesRig;
   dispose: () => void;
 }
@@ -873,6 +875,26 @@ export function createAnatomyAtlasRig(cache: AnatomyAtlasCache): AnatomyAtlasRig
     pulleyKnobs.push(pMesh);
   }
 
+  // 7b) Elastic Resistance Band Segments (up to 6 taut segments + optional anchor marker)
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: 0x14b8a6,
+    roughness: 0.62,
+    metalness: 0.06,
+  });
+  const bandSegments: THREE.Mesh[] = [];
+  for (let i = 0; i < 6; i++) {
+    const bMesh = new THREE.Mesh(cylGeo, bandMat);
+    bMesh.name = `prop_band_seg_${i}`;
+    bMesh.visible = false;
+    root.add(bMesh);
+    bandSegments.push(bMesh);
+  }
+  const bandAnchorMesh = new THREE.Mesh(boxGeo, darkFrameMat);
+  bandAnchorMesh.name = 'prop_band_anchor';
+  bandAnchorMesh.scale.set(0.08, 0.08, 0.14);
+  bandAnchorMesh.visible = false;
+  root.add(bandAnchorMesh);
+
   // 8) Composite Procedural Gym Machines
   const machinesRig = createGymMachinesRig(boxGeo, cylGeo, {
     steelMat,
@@ -918,6 +940,8 @@ export function createAnatomyAtlasRig(cache: AnatomyAtlasCache): AnatomyAtlasRig
     sledMesh,
     cableLines,
     pulleyKnobs,
+    bandSegments,
+    bandAnchorMesh,
     machinesRig,
     dispose: () => {
       machinesRig.dispose();
@@ -930,6 +954,7 @@ export function createAnatomyAtlasRig(cache: AnatomyAtlasCache): AnatomyAtlasRig
       padMat.dispose();
       amberAccentMat.dispose();
       cableMat.dispose();
+      bandMat.dispose();
       skeletonMat.dispose();
       Object.values(muscleMaterialsByGroup).forEach((m) => m.dispose());
       skeleton.dispose();
@@ -1523,6 +1548,37 @@ export function updateAnatomyAtlasRig(
     }
   }
 
+  // Elastic resistance band segments (zero gym machines or cable towers!)
+  const band = app.resistanceBand;
+  const bandR = band?.radius ?? 0.011;
+  for (let i = 0; i < rig.bandSegments.length; i++) {
+    const segMesh = rig.bandSegments[i];
+    if (band && i < band.segments.length) {
+      const seg = band.segments[i];
+      _vA.set(seg.from.x, seg.from.y, seg.from.z);
+      _vB.set(seg.to.x, seg.to.y, seg.to.z);
+      const dist = _vA.distanceTo(_vB);
+      if (dist > 0.02) {
+        segMesh.visible = true;
+        segMesh.position.copy(_vA).lerp(_vB, 0.5);
+        _vAxis.subVectors(_vB, _vA).divideScalar(dist);
+        _quat.setFromUnitVectors(_vUp, _vAxis);
+        segMesh.quaternion.copy(_quat);
+        segMesh.scale.set(bandR, dist, bandR * 0.55);
+      } else {
+        segMesh.visible = false;
+      }
+    } else {
+      segMesh.visible = false;
+    }
+  }
+  if (band?.anchorMarker) {
+    rig.bandAnchorMesh.visible = true;
+    rig.bandAnchorMesh.position.set(band.anchorMarker.x, band.anchorMarker.y, band.anchorMarker.z);
+  } else {
+    rig.bandAnchorMesh.visible = false;
+  }
+
   // Composite 3D gym machine (with synchronized animated weight-stack lift!)
   const stackLift01 = THREE.MathUtils.clamp(1 - pose.telemetry.stretchFactor, 0, 1);
   rig.machinesRig.update(showEquipment ? app.machine : undefined, stackLift01);
@@ -1536,9 +1592,13 @@ export function updateAnatomyAtlasRig(
     rig.dipGroup.visible = false;
     rig.calfBlockMesh.visible = false;
     rig.sledMesh.visible = false;
+    rig.bandAnchorMesh.visible = false;
     for (let i = 0; i < rig.cableLines.length; i++) {
       rig.cableLines[i].visible = false;
       rig.pulleyKnobs[i].visible = false;
+    }
+    for (let i = 0; i < rig.bandSegments.length; i++) {
+      rig.bandSegments[i].visible = false;
     }
   }
 

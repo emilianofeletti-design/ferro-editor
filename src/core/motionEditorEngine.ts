@@ -312,6 +312,15 @@ function mirrorPoseX(pose: ExercisePose3D): void {
     flip(pose.apparatus.bench.seatPos);
     if (pose.apparatus.bench.backCenterOverride) flip(pose.apparatus.bench.backCenterOverride);
   }
+  if (pose.apparatus.resistanceBand) {
+    for (const seg of pose.apparatus.resistanceBand.segments) {
+      flip(seg.from);
+      flip(seg.to);
+    }
+    if (pose.apparatus.resistanceBand.anchorMarker) {
+      flip(pose.apparatus.resistanceBand.anchorMarker);
+    }
+  }
   if (pose.apparatus.machine?.kind === 'bench_rack' || pose.apparatus.machine?.kind === 'squat_rack') {
     pose.apparatus.machine.rackX = -pose.apparatus.machine.rackX;
   } else if (pose.apparatus.machine?.kind === 'smith_machine') {
@@ -605,6 +614,14 @@ const NON_INCLINE_BENCH_ARCHS = new Set([
   'ex_pec_deck_fly',
   'ex_reverse_pec_deck',
   'ex_abductor_machine',
+  'ex_db_seated_calf_raise',
+  'ex_leg_press_45_calf_raise',
+  'ex_bw_bulgarian_split_squat',
+  'ex_band_leg_extension',
+  'ex_db_leg_extension',
+  'ex_db_lying_leg_curl',
+  'ex_abs_bench_stretch_crunch',
+  'ex_abs_dragon_flag_eccentric',
 ]);
 
 const SMITH_EQUIVALENT_MAP: Record<string, string> = {
@@ -1115,7 +1132,7 @@ export function solveMotionPose3D(
         basePose.apparatus.machine.barY = basePose.apparatus.barbell.center.y;
       }
     }
-    if (basePose.apparatus.dumbbells) {
+    if (basePose.apparatus.dumbbells && !basePose.apparatus.dumbbells.fixedPosition) {
       if (Math.abs(basePose.apparatus.dumbbells.left.x) < 20) {
         basePose.apparatus.dumbbells.left = cloneVec(basePose.wrists.left);
       }
@@ -1310,6 +1327,15 @@ export function solveMotionPose3D(
     if (basePose.apparatus.cable) {
       for (const a of basePose.apparatus.cable.anchors) scalePt(a);
       for (const t of basePose.apparatus.cable.targets) scalePt(t);
+    }
+    if (basePose.apparatus.resistanceBand) {
+      for (const seg of basePose.apparatus.resistanceBand.segments) {
+        scalePt(seg.from);
+        scalePt(seg.to);
+      }
+      if (basePose.apparatus.resistanceBand.anchorMarker) {
+        scalePt(basePose.apparatus.resistanceBand.anchorMarker);
+      }
     }
     if (basePose.apparatus.machine?.kind === 'smith_machine') {
       basePose.apparatus.machine.barX *= s;

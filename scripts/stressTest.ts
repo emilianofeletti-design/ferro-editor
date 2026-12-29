@@ -896,7 +896,7 @@ async function main() {
     assert(Math.abs(found.overrides.lumbarArchOffsetM - 0.04) < 1e-6, 'lumbarArchOffsetM lost in localStorage');
   });
 
-  await runCase('E-System', 'E04: All 234 GymEngine exercise IDs & names are strictly unique and aligned', () => {
+  await runCase('E-System', 'E04: All 263 exercise IDs & names are strictly unique and aligned', () => {
     const ids = new Set<string>();
     const names = new Set<string>();
     for (const ex of BUILT_IN_EXERCISES) {
@@ -905,10 +905,12 @@ async function main() {
       ids.add(ex.id);
       names.add(ex.name.toLowerCase());
     }
-    assert(BUILT_IN_EXERCISES.length === 234, `Expected 234 GymEngine exercises, got ${BUILT_IN_EXERCISES.length}`);
+    assert(BUILT_IN_EXERCISES.length === 263, `Expected 263 catalog exercises (234 GymEngine + 29 Kinesis Lab), got ${BUILT_IN_EXERCISES.length}`);
     assert(getEx('1').name === 'Panca piana bilanciere', 'ID 1 name mismatch');
     assert(getEx('238').name === 'panca piana bilanciere fermo al petto', 'ID 238 name mismatch');
     assert(getEx('247').name === 'Squat con pausa 3 secondi in buca', 'ID 247 name mismatch');
+    assert(getEx('ex_bw_split_squat_statico').equipment === 'Corpo Libero', 'Kinesis native ID check failed');
+    assert(getEx('ex_abs_cable_stretch_crunch').equipment === 'Cavi', 'Kinesis native ID check failed');
   });
 
   await runCase('E-System', 'E05: Every built-in exercise has pre-populated multi-point curves', () => {
